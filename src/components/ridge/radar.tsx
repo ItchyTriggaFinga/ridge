@@ -38,7 +38,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
   if (radar.coverage === "outside") {
     return (
       <div>
-        <p className="rounded-xl bg-surface px-4 py-6 text-sm text-muted">
+        <p className="border border-line px-4 py-6 text-sm text-muted">
           This place is outside the Sydney (Terrey Hills) 128 km ring. The Sydney loop would not be this place's weather,
           so it is not shown.
         </p>
@@ -57,7 +57,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
   if (!range) {
     return (
       <div>
-        <p className="rounded-xl bg-surface px-4 py-6 text-sm text-muted">
+        <p className="border border-line px-4 py-6 text-sm text-muted">
           The Sydney radar loop is out of reach right now.
         </p>
         <a
@@ -87,13 +87,13 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
 
   return (
     <div>
-      <div className="flex gap-2">
+      <div className="flex gap-5">
         {radar.ranges.map((item, itemIndex) => (
           <button
             key={item.code}
             type="button"
-            className={`h-11 rounded-full border px-4 text-sm ${
-              itemIndex === which ? "border-accent bg-surface text-fg" : "border-line bg-surface text-muted"
+            className={`h-11 border-b-2 text-sm ${
+              itemIndex === which ? "border-accent text-fg" : "border-transparent text-muted"
             }`}
             onClick={() => setWhich(itemIndex)}
             aria-pressed={itemIndex === which}
@@ -102,7 +102,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
           </button>
         ))}
       </div>
-      <div className="relative mt-3 aspect-square overflow-hidden rounded-xl bg-surface">
+      <div className="relative mt-3 aspect-square overflow-hidden border border-line bg-bg">
         {coast ? (
           <svg
             viewBox="0 0 512 512"
@@ -164,7 +164,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
       <div className="mt-3 flex items-center gap-3">
         <button
           type="button"
-          className="flex size-11 items-center justify-center rounded-full border border-line bg-surface text-fg"
+          className="flex size-11 items-center justify-center border border-line text-fg"
           onClick={() => setPlaying((value) => !value)}
           aria-label={playing ? "Pause radar" : "Play radar"}
         >
