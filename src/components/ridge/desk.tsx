@@ -104,8 +104,23 @@ function DayRow({ day }: { day: DayPoint }) {
         ) : null}
         {day.ensLo != null && day.ensHi != null ? (
           <p className="mt-1">
-            Ensemble maxima {Math.round(day.ensLo)}–{Math.round(day.ensHi)}°, outer edge of each ensemble. Rain band{" "}
-            {mm(day.p10)} to {mm(day.p90)}. Chance of 5 mm {pct(day.pop5)}.
+            Ensemble maxima {Math.round(day.ensLo)}–{Math.round(day.ensHi)}°, the outer edge of each ensemble, not one
+            pooled 10–90% band. Rain runs from the driest ensemble's dry tail {mm(day.p10)} to the wettest ensemble's
+            1-in-10 {mm(day.p90)}. Chance of 5 mm {pct(day.pop5)}.
+          </p>
+        ) : null}
+        <p className="mt-1">
+          {day.voting} of {day.models.length} models have a maximum this day.
+        </p>
+        {day.bureau ? (
+          <p className="mt-1 text-fg">
+            Bureau {day.bureau.place}
+            {day.bureau.distanceKm != null ? ` · ${day.bureau.distanceKm} km` : ""}:{" "}
+            {day.bureau.tMax == null ? "–" : Math.round(day.bureau.tMax)}° /{" "}
+            {day.bureau.tMin == null ? "–" : Math.round(day.bureau.tMin)}°
+            {day.bureau.precis ? ` · ${day.bureau.precis}` : ""}
+            {day.bureau.rain ? ` · ${day.bureau.rain}` : ""}
+            {day.bureau.pop ? ` · ${day.bureau.pop}` : ""}. Not part of the median.
           </p>
         ) : null}
         {day.seaBreeze ? (
@@ -275,26 +290,71 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </p>
       ) : null}
 
+      {f.warnings.length ? (
+        <div className="mt-4 rounded-xl border border-accent bg-surface px-4 py-3" role="status">
+          <p className="text-xs tracking-widest text-accent uppercase">Bureau warning</p>
+          <ul className="mt-2 space-y-2">
+            {f.warnings.map((warning) => (
+              <li key={warning.id}>
+                <p className="text-sm text-fg">
+                  {warning.headline}
+                  {warning.major ? "" : " · minor"}
+                </p>
+                <p className="text-xs text-muted">
+                  {warning.title}
+                  {warning.state ? ` · ${warning.state}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <a
+            className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
+            href="https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"
+            target="_blank"
+            rel="noreferrer"
+          >
+            If a warning is out, the warning wins
+          </a>
+        </div>
+      ) : null}
+
       <div className={pending ? "opacity-60" : undefined} aria-busy={pending}>
         <section className="mt-6">
           <p className="text-sm text-muted">{f.condition}</p>
           <div className="mt-1 flex items-end gap-3">
             <p className="font-serif text-7xl leading-none text-fg">
-              {f.now.temp == null ? "–" : Math.round(f.now.temp)}
+              {f.hero === "centre" ? (f.centreTemp == null ? "–" : Math.round(f.centreTemp)) : f.now.temp == null ? "–" : Math.round(f.now.temp)}
               <span className="text-4xl">°</span>
             </p>
             <div className="pb-1">
-              <p className="text-sm text-accent">{f.cluster}</p>
+              <p className="text-sm text-accent">{f.hero === "centre" ? "Centre median" : f.cluster}</p>
               <p className="text-sm text-muted">
-                Median of {temps.length}. Range{" "}
-                {temps.length ? `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°` : "–"}
+                {f.hero === "centre" ? "All-model median" : "Median of"}{" "}
+                {f.hero === "centre"
+                  ? f.now.temp == null
+                    ? "–"
+                    : `${Math.round(f.now.temp)}°`
+                  : temps.length}
+                {f.hero === "models" ? `. Range ${temps.length ? `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°` : "–"}` : null}
               </p>
+              {f.hero === "centre" && temps.length ? (
+                <p className="text-sm text-muted">
+                  Range {Math.round(Math.min(...temps))}–{Math.round(Math.max(...temps))}°. Dependence moved it by a degree.
+                </p>
+              ) : null}
               {f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6 ? (
                 <p className="text-sm text-muted">Mean {f.now.mean.toFixed(1)}°, pulled by the tail</p>
               ) : null}
-              {f.centreTemp != null && f.centreCount > 1 ? (
+              {f.hero === "models" && f.centreTemp != null && f.centreCount > 1 ? (
                 <p className="text-sm text-muted">
                   Centre median {Math.round(f.centreTemp)}°, one vote across {f.centreCount} centres
+                </p>
+              ) : null}
+              {f.now.physics != null || f.now.ai != null ? (
+                <p className="text-sm text-muted">
+                  {f.now.physics != null ? `Physics ${Math.round(f.now.physics)}°` : "Physics –"}
+                  {" · "}
+                  {f.now.ai != null ? `AI ${Math.round(f.now.ai)}°` : "AI –"}
                 </p>
               ) : null}
             </div>
@@ -303,7 +363,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             Feels {round(f.now.apparent)}° · Dew {round(f.now.dew)}° · {f.now.dirText ?? "–"}{" "}
             {round(f.now.wind)} km/h · Gust {round(f.now.gust)} · {round(f.now.rh)}% ·{" "}
             {f.now.pressure == null ? "–" : `${Math.round(f.now.pressure)} hPa`}
-            {f.now.uv != null ? ` · UV ${Math.round(f.now.uv)}` : ""}
+            {f.now.uv != null ? ` · UV now ${Math.round(f.now.uv)}` : ""}
+            {f.now.uvPeak != null ? ` · peak ${Math.round(f.now.uvPeak)}` : ""}
           </p>
           <p className="mt-4 text-base leading-relaxed text-fg">{f.brief}</p>
           {f.gradient ? <p className="mt-3 text-sm leading-relaxed text-muted">{f.gradient}</p> : null}
@@ -436,7 +497,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         <Section kicker="Storm ingredients">
           <div className="rounded-xl bg-surface p-4">
             <p className="text-sm text-accent">{f.storm.day}</p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs tracking-widest text-muted uppercase">CAPE</p>
                 <p className="mt-1 font-serif text-3xl text-fg">
@@ -456,6 +517,13 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                 </p>
                 <p className="text-xs text-muted">km/h</p>
               </div>
+              <div>
+                <p className="text-xs tracking-widest text-muted uppercase">Shear</p>
+                <p className="mt-1 font-serif text-3xl text-fg">
+                  {f.storm.shear == null ? "–" : Math.round(f.storm.shear)}
+                </p>
+                <p className="text-xs text-muted">km/h to 500 hPa</p>
+              </div>
             </div>
             <p className="mt-3 text-sm text-muted">
               {f.storm.seaBreeze ? "Onshore afternoon" : "Not a sustained onshore wind"}
@@ -473,12 +541,41 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             <div className="rounded-xl bg-surface p-4">
               <p className="text-sm text-fg">
                 {f.scorecard.mae == null ? "No closed hours yet" : `MAE ${f.scorecard.mae.toFixed(1)}°`}
+                {f.scorecard.bias == null ? null : (
+                  <span className="text-muted">
+                    {" "}
+                    · bias {f.scorecard.bias > 0 ? "+" : ""}
+                    {f.scorecard.bias.toFixed(1)}°
+                  </span>
+                )}
                 <span className="text-muted">
                   {" "}
-                  · {f.scorecard.count} {f.scorecard.count === 1 ? "hour" : "hours"} · {f.scorecard.station}
+                  · {f.scorecard.count} {f.scorecard.count === 1 ? "hour" : "hours"} · {f.scorecard.leadHours} h lead ·{" "}
+                  {f.scorecard.station}
                 </span>
               </p>
+              {f.scorecard.centreMae != null ? (
+                <p className="mt-1 text-sm text-muted">
+                  Centre MAE {f.scorecard.centreMae.toFixed(1)}°
+                  {f.scorecard.centreBias == null
+                    ? ""
+                    : ` · bias ${f.scorecard.centreBias > 0 ? "+" : ""}${f.scorecard.centreBias.toFixed(1)}°`}
+                </p>
+              ) : null}
               <p className="mt-1 text-xs text-muted">{f.scorecard.note}</p>
+              {f.scorecard.byHour.length ? (
+                <ul className="mt-3 space-y-1">
+                  {f.scorecard.byHour.map((row) => (
+                    <li key={row.hour} className="flex justify-between gap-3 text-xs text-muted">
+                      <span>{row.hour}</span>
+                      <span>
+                        bias {row.bias > 0 ? "+" : ""}
+                        {row.bias.toFixed(1)}° · MAE {row.mae.toFixed(1)}° · {row.count}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {f.scorecard.rows.length ? (
                 <ul className="mt-3 space-y-2">
                   {f.scorecard.rows.map((row) => (
@@ -491,6 +588,13 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                             {" "}
                             {row.error > 0 ? "+" : ""}
                             {row.error.toFixed(1)}
+                          </span>
+                        )}
+                        {row.centreError == null ? null : (
+                          <span className="text-muted">
+                            {" "}
+                            · centre {row.centreError > 0 ? "+" : ""}
+                            {row.centreError.toFixed(1)}
                           </span>
                         )}
                       </span>
@@ -509,7 +613,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         <Section kicker="Fire and air">
           <div className="grid gap-2 sm:grid-cols-2">
             <article className="rounded-xl bg-surface p-4">
-              <p className="text-xs tracking-widest text-muted uppercase">Unofficial FFDI</p>
+              <p className="text-xs tracking-widest text-muted uppercase">McArthur index</p>
               <p className="mt-2 font-serif text-4xl text-fg">{f.fire.ffdi ?? "–"}</p>
               <p className="text-sm text-accent">{f.fire.category}</p>
               <p className="mt-2 text-sm leading-relaxed text-muted">{f.fire.detail}</p>
@@ -536,10 +640,12 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             <p>
               Thirteen global datasets are requested, and every one that answers gets the same vote: ECMWF IFS, AIFS,
               NOAA AIGFS, GraphCast, GFS, ICON, UKMO, GEM, ARPEGE, JMA, ACCESS-G, GRAPES and KMA. No hand weights. A
-              model that disagrees stays in. The big number is the median of every live run. The centre median gives
-              each modelling centre one vote, so three NOAA runs cannot outweigh the Bureau. The mean is there so you
-              can see when a tail pulls it. Seamless blends and “best match” are not used — those are already someone
-              else’s merge. Temperature uses the elevation of the place, not a nearby valley floor.
+              model that disagrees stays in. The big number is the all-model median, unless the centre median differs by a
+              degree or more — then the centre median is the headline, so three NOAA runs cannot outweigh the Bureau.
+              Physics and AI medians sit under it, still unweighted. The mean is there so you can see when a tail pulls
+              it. Seamless blends and “best match” are not used — those are already someone else’s merge. Temperature
+              uses the elevation of the place, not a nearby valley floor. A day line shows how many models still have
+              a maximum, because some models end before day ten.
             </p>
             {f.accessNote ? <p className="text-fg">{f.accessNote}</p> : null}
             <p>
@@ -547,28 +653,34 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               GEFS, ICON, GEM and ACCESS-GE — so a 51-member set cannot outvote a smaller one. The same 1 mm line is
               used on each hour, one vote per ensemble. If the hourly ensemble is missing, the hour falls back to how
               many deterministic models reach 1 mm, and the caption says so. The wet tail is the wettest ensemble’s
-              1-in-10, not an average that hides it.
+              1-in-10, not an average that hides it, and not a pooled 10–90% band.
             </p>
             <p>
-              Storm weather is three ingredients on the day with the highest afternoon CAPE in the next five days:
-              that CAPE, the ensemble chance of 1 mm, and the median gust. There is no 0–99 score. An onshore wind is
-              shown. It is not a penalty.
+              The Bureau town precis sits beside the median and is never mixed into it. Nearest published town in the
+              state precis, with the distance shown.
             </p>
             <p>
-              Station cards are public METARs. None of them sits on the Berowra ridge. The scorecard keeps the first
-              hourly median this desk issued, then compares it with the nearest station once that hour has a
-              temperature. The difference is the median minus the station.
+              Storm weather is the afternoon with the highest CAPE in the next five days, plus the ensemble chance of
+              1 mm, the median gust, and surface-to-500 hPa shear from the models that publish that level. There is no
+              0–99 score. High CAPE without shear is not a storm forecast. An onshore wind is shown. It is not a penalty.
             </p>
             <p>
-              Fire dryness prefers ERA5 reanalysis and says so. It is not a raingauge. If reanalysis fails, IFS past
-              days are used and labelled.
+              Station cards are public METARs, plus the Mudie private station when the place is near the Berowra ridge.
+              None of the METARs sits on the ridge. The scorecard keeps the first hourly median issued at least 3 hours
+              ahead, then compares it with Mudie on the ridge, or the nearest METAR elsewhere. Centre error is scored
+              on the same hours. Bias by time of day appears once an hour has two samples.
+            </p>
+            <p>
+              Fire dryness is a 14-day rain proxy, floored when no day reached 5 mm. It prefers ERA5 and says so. It
+              is not a raingauge and not a soil-moisture drought factor. The index is the median of each model's own
+              McArthur number. It is not an AFDRS rating.
             </p>
             <p>
               This is not a Bureau of Meteorology warning service. If a warning is out, the warning wins.
             </p>
             <p className="flex flex-col gap-2">
-              <a className="text-accent" href="https://www.bom.gov.au/nsw/warnings/" target="_blank" rel="noreferrer">
-                NSW warnings
+              <a className="text-accent" href="https://www.bom.gov.au/weather-and-climate/warnings-and-alerts" target="_blank" rel="noreferrer">
+                Bureau warnings
               </a>
               <a className="text-accent" href="https://open-meteo.com/" target="_blank" rel="noreferrer">
                 Model data via Open-Meteo

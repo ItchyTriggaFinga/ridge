@@ -1,7 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { ENSEMBLE_LABEL, ENSEMBLE_PARAM, MODELS, MODEL_PARAM } from "./models"
+import { loadBureau, loadWarnings } from "./bom"
 import { loadStations } from "./observations"
 import { loadRadar } from "./radar"
+import { loadRidgeStation } from "./ridge-obs"
+import { latestCycles } from "./runs"
 import { BEROWRA, near, onTheRidge, RICHMOND, SYDNEY, trioFor, type Place } from "./places"
 import {
   aqiLabel,
@@ -10,13 +13,15 @@ import {
   circMean,
   clock,
   conditionLabel,
+  daysSinceSoak,
   dirText,
-  droughtFromRain,
+  droughtFactor,
   ensembleSystemId,
   ffdi,
   ffdiCategory,
   finite,
   fraction,
+  heroChoice,
   hourLabel,
   indexAt,
   median,
@@ -25,6 +30,8 @@ import {
   outlierNote,
   prettyUpdated,
   quantile,
+  rainEnvelope,
+  shearKmh,
   spreadOf,
   summaryFor,
   sydneyStamp,
@@ -34,6 +41,7 @@ import {
 } from "./interpret"
 import type {
   AnchorCard,
+  BureauDay,
   DayModel,
   DayPoint,
   FanPoint,
@@ -60,11 +68,10 @@ type PastRain = {
   source: "era5" | "ifs" | "none"
   days: number
   through: string | null
+  daily: number[]
 }
 
 type IssuedHour = { hourKey: string; median: number | null; centre: number | null }
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 const HOURLY = [
   "temperature_2m",
@@ -74,6 +81,8 @@ const HOURLY = [
   "wind_speed_10m",
   "wind_direction_10m",
   "wind_gusts_10m",
+  "wind_speed_500hPa",
+  "wind_direction_500hPa",
   "relative_humidity_2m",
   "cloud_cover",
   "cape",
@@ -435,10 +444,26 @@ function assemble(
     const pop5 = average(pop5Each)
     const p50 = median(rainMids)
     const rainMean = median(models.map((m) => m.rain))
+    const edges = rainEnvelope(rainLo, rainHi)
     const code = majorityCode(d, daily)
     const { weekday, dayNum } = weekdayOf(date)
     const sunrise = clock(stringAt(daily, "sunrise", d, active))
     const sunset = clock(stringAt(daily, "sunset", d, active))
+    const shearEach: number[] = []
+    for (const model of active) {
+      let peakShear: number | null = null
+      for (const i of stormWindow) {
+        const low = at(field("wind_speed_10m", model.id), i)
+        const lowDir = at(field("wind_direction_10m", model.id), i)
+        const high = at(field("wind_speed_500hPa", model.id), i)
+        const highDir = at(field("wind_direction_500hPa", model.id), i)
+        if (low == null || lowDir == null || high == null || highDir == null) continue
+        const shear = shearKmh(low, lowDir, high, highDir)
+        if (shear == null) continue
+        peakShear = peakShear == null ? shear : Math.max(peakShear, shear)
+      }
+      if (peakShear != null) shearEach.push(peakShear)
+    }
     return {
       date,
       weekday,
@@ -449,8 +474,8 @@ function assemble(
       rainMean,
       pop,
       pop5,
-      p10: rainLo.length ? Math.min(...rainLo) : null,
-      p90: rainHi.length ? Math.max(...rainHi) : null,
+      p10: edges.dry,
+      p90: edges.wet,
       ensLo: maxLo.length ? Math.min(...maxLo) : null,
       ensHi: maxHi.length ? Math.max(...maxHi) : null,
       wind: blend("wind_speed_10m_max", d, daily),
@@ -465,6 +490,10 @@ function assemble(
       models,
       cape: peakCape,
       seaBreeze,
+      voting: models.filter((model) => model.max != null).length,
+      shear: median(shearEach),
+      shearModels: shearEach.length,
+      bureau: null,
     }
   })
 
@@ -543,27 +572,38 @@ function assemble(
     }
   })
 
-  const dry = droughtFromRain(past.rain14)
+  const dry = droughtFactor(past.rain14, past.daily.length ? daysSinceSoak(past.daily) : null)
+  const soak = past.daily.length ? daysSinceSoak(past.daily) : null
   const fireDay = hourNow >= 18 ? (days[1] ?? today) : today
   const fireHour = fireDay ? indexAt(times, `${fireDay.date}T15:00`) : nowI
+  const fireEach: number[] = []
+  for (const model of active) {
+    const t = at(field("temperature_2m", model.id), fireHour)
+    const rh = at(field("relative_humidity_2m", model.id), fireHour)
+    const wind = at(field("wind_speed_10m", model.id), fireHour)
+    if (t == null || rh == null || wind == null) continue
+    fireEach.push(ffdi(t, rh, wind, dry.df))
+  }
+  const ffdiValue = fireEach.length ? Math.round(median(fireEach) ?? NaN) : null
   const fireTemp = blend("temperature_2m", fireHour)
   const fireRh = blend("relative_humidity_2m", fireHour)
   const fireWind = blend("wind_speed_10m", fireHour)
-  const ffdiValue =
-    fireTemp != null && fireRh != null && fireWind != null
-      ? ffdi(fireTemp, fireRh, fireWind, dry.df)
-      : null
-  const fireCat = ffdiValue == null ? "Unknown" : ffdiCategory(ffdiValue)
+  const fireCat = ffdiValue == null || !Number.isFinite(ffdiValue) ? "Unknown" : ffdiCategory(ffdiValue)
+  const soakText = !soak
+    ? ""
+    : soak.capped
+      ? " No day in that window reached 5 mm, so the proxy is floored."
+      : ` ${soak.days} days since a day of 5 mm.`
   const dryness =
     past.source === "era5" && past.rain14 != null
-      ? `Dryness uses ERA5 reanalysis, not a raingauge: ${mm(past.rain14)} across ${past.days} days${past.through ? ` through ${past.through}` : ""}.`
+      ? `Dryness is a 14-day rain proxy from ERA5, not a soil-moisture drought factor and not a raingauge: ${mm(past.rain14)} across ${past.days} days${past.through ? ` through ${past.through}` : ""}.${soakText}`
       : past.source === "ifs" && past.rain14 != null
-        ? `Dryness is ${mm(past.rain14)} from IFS over the last fortnight, because reanalysis did not load. Not a raingauge.`
+        ? `Dryness is a 14-day rain proxy from IFS, because reanalysis did not load. Not a raingauge: ${mm(past.rain14)}.${soakText}`
         : "Dryness is a neutral guess, because recent rain was missing."
   const fireDetail =
-    ffdiValue == null
+    ffdiValue == null || !Number.isFinite(ffdiValue)
       ? "Not enough temperature, humidity and wind to score fire weather."
-      : `${fireCat} on an unofficial McArthur index for ${fireDay?.weekday ?? "the afternoon"} 3pm — ${Math.round(fireTemp ?? 0)}°, humidity ${Math.round(fireRh ?? 0)}%, wind ${Math.round(fireWind ?? 0)} km/h. ${dryness} This is not an AFDRS rating and not a permit to burn.`
+      : `McArthur ${fireCat} for ${fireDay?.weekday ?? "the afternoon"} 3pm, the median of ${fireEach.length} model indexes, not the index of the medians. Inputs beside it are still the separate medians: ${Math.round(fireTemp ?? 0)}°, humidity ${Math.round(fireRh ?? 0)}%, wind ${Math.round(fireWind ?? 0)} km/h. ${dryness} This is not an AFDRS rating and not a permit to burn.`
 
   const airRaw = airBody as { current?: Record<string, number | null> } | null
   const air = airRaw?.current
@@ -594,6 +634,15 @@ function assemble(
   const ensembleIds = systemsAt(ensDayRain, firstEns).map((sys) => ENSEMBLE_LABEL[sys.id] ?? sys.id)
   const ensembleNames = ensembleIds.join(", ")
 
+  const uvNow = blend("uv_index", nowI)
+  const uvPeak = hourlyOut.reduce<number | null>((best, hour) => {
+    if (hour.uv == null) return best
+    return best == null ? hour.uv : Math.max(best, hour.uv)
+  }, null)
+  const physicsNow = median(finite(active.filter((model) => model.kind === "physics").map((model) => at(tempByModel.get(model.id) ?? null, nowI))))
+  const aiNow = median(finite(active.filter((model) => model.kind === "ai").map((model) => at(tempByModel.get(model.id) ?? null, nowI))))
+  const hero = heroChoice(nowTemp, centreTemp)
+
   const brief = writeBrief({
     place: place.name,
     ridge,
@@ -620,20 +669,20 @@ function assemble(
     gust: peakDay?.gust ?? null,
     spread: spreadDay?.spread ?? null,
     spreadWhen,
+    hero,
   })
 
+  const stormShear =
+    peakDay?.shear != null
+      ? ` Surface to 500 hPa shear peaks near ${Math.round(peakDay.shear)} km/h, from ${peakDay.shearModels} models that publish that level. It is a deep-layer stand-in, not 0–6 km storm-relative shear.`
+      : " No model published 500 hPa wind, so this is instability only."
   const stormDetail = peakDay
-    ? `${dayName} is the highest afternoon CAPE in the next five days. The three numbers are that CAPE, the ensemble chance of at least 1 mm, and the median gust. ${
+    ? `${dayName} is the highest afternoon CAPE in the next five days. The numbers are that CAPE, the ensemble chance of at least 1 mm, and the median gust.${stormShear} High CAPE without organised shear is not a storm forecast. ${
         peakDay.seaBreeze
           ? "The afternoon wind is onshore. That is reported, and it is not a penalty."
           : "The afternoon wind is not a sustained onshore flow."
       }`
     : "No afternoon in the next five days."
-
-  const uvLeft = hourlyOut.reduce<number | null>((best, hour) => {
-    if (hour.uv == null) return best
-    return best == null ? hour.uv : Math.max(best, hour.uv)
-  }, null)
 
   const forecast: Forecast = {
     placeName: place.name,
@@ -646,6 +695,10 @@ function assemble(
     cluster: gap >= 4 ? "Wide split" : gap >= 2 ? "Some spread" : "Tight cluster",
     centreTemp,
     centreCount,
+    hero,
+    warnings: [],
+    bureauPlace: null,
+    bureauDistanceKm: null,
     runs,
     hourlyFrom,
     now: {
@@ -662,7 +715,10 @@ function assemble(
       code: majorityCode(nowI),
       lo,
       hi,
-      uv: uvLeft,
+      uv: uvNow,
+      uvPeak,
+      physics: physicsNow,
+      ai: aiNow,
     },
     modelsNow,
     hourly: hourlyOut,
@@ -678,9 +734,15 @@ function assemble(
       pop: peakDay?.pop ?? null,
       gust: peakDay?.gust ?? null,
       seaBreeze: peakDay?.seaBreeze ?? false,
+      shear: peakDay?.shear ?? null,
+      shearModels: peakDay?.shearModels ?? 0,
       detail: stormDetail,
     },
-    fire: { ffdi: ffdiValue, category: fireCat, detail: fireDetail },
+    fire: {
+      ffdi: ffdiValue != null && Number.isFinite(ffdiValue) ? ffdiValue : null,
+      category: fireCat,
+      detail: fireDetail,
+    },
     air,
     radar,
     accessNote: silentNote(MODELS.filter((m) => !available.has(m.id)).map((m) => m.label)),
@@ -714,7 +776,7 @@ function stringAt(
 }
 
 function cacheKey(place: Place): string {
-  return `v8:${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${Math.round(place.elevation)}`
+  return `v9:${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${Math.round(place.elevation)}`
 }
 
 function placeKeyOf(place: Place): string {
@@ -735,7 +797,7 @@ function rainSeries(block: Block | undefined): Num[] | null {
   return key ? nums(block, key) : null
 }
 
-function sumRain(body: unknown, beforeDate: string): { rain14: number; days: number; through: string | null } | null {
+function sumRain(body: unknown, beforeDate: string): { rain14: number; days: number; through: string | null; daily: number[] } | null {
   const daily = (body as { daily?: Block } | null)?.daily
   const times = daily?.time ?? []
   const rain = rainSeries(daily)
@@ -743,16 +805,18 @@ function sumRain(body: unknown, beforeDate: string): { rain14: number; days: num
   let sum = 0
   let days = 0
   let through: string | null = null
+  const dailyVals: number[] = []
   times.forEach((date, i) => {
     if (date >= beforeDate) return
     const v = rain[i]
     if (v == null) return
     sum += v
     days += 1
+    dailyVals.push(v)
     if (!through || date > through) through = date
   })
   if (!days) return null
-  return { rain14: sum, days, through }
+  return { rain14: sum, days, through, daily: dailyVals }
 }
 
 async function fortnightRain(place: Place): Promise<PastRain> {
@@ -787,90 +851,70 @@ async function fortnightRain(place: Place): Promise<PastRain> {
   } catch {
     // Missing rain stays a neutral dryness guess inside the fire card.
   }
-  return { rain14: null, source: "none", days: 0, through: null }
+  return { rain14: null, source: "none", days: 0, through: null, daily: [] }
 }
 
-function cycleSlots(now = new Date()): string[] {
-  const t = new Date(now)
-  t.setUTCMinutes(0, 0, 0)
-  t.setUTCHours(t.getUTCHours() - (t.getUTCHours() % 6))
-  const slots: string[] = []
-  for (let i = 0; i < 6; i++) {
-    const y = t.getUTCFullYear()
-    const m = String(t.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(t.getUTCDate()).padStart(2, "0")
-    const hh = String(t.getUTCHours()).padStart(2, "0")
-    slots.push(`${y}-${m}-${d}T${hh}:00`)
-    t.setUTCHours(t.getUTCHours() - 6)
+function applyBureau(forecast: Forecast, bureau: Awaited<ReturnType<typeof loadBureau>>): void {
+  if (!bureau) return
+  forecast.bureauPlace = bureau.place
+  forecast.bureauDistanceKm = bureau.distanceKm
+  const byDate = new Map(bureau.periods.map((period) => [period.date, period]))
+  for (const day of forecast.days) {
+    const period = byDate.get(day.date)
+    if (!period) continue
+    const card: BureauDay = {
+      place: bureau.place,
+      distanceKm: bureau.distanceKm,
+      tMax: period.tMax,
+      tMin: period.tMin,
+      precis: period.precis,
+      rain: period.rain,
+      pop: period.pop,
+    }
+    day.bureau = card
   }
-  return slots
-}
-
-async function probeRun(model: string, run: string, place: Place): Promise<boolean> {
-  const url = new URL("https://single-runs-api.open-meteo.com/v1/forecast")
-  url.searchParams.set("latitude", String(place.latitude))
-  url.searchParams.set("longitude", String(place.longitude))
-  url.searchParams.set("elevation", String(place.elevation))
-  url.searchParams.set("hourly", "temperature_2m")
-  url.searchParams.set("models", model)
-  url.searchParams.set("forecast_hours", "1")
-  url.searchParams.set("run", run)
-  url.searchParams.set("timezone", "UTC")
-  try {
-    const body = await fetchJson(url.toString())
-    return Boolean(asLocs(body)[0]?.hourly?.time?.length)
-  } catch {
-    return false
-  }
-}
-
-async function latestCycle(model: string, name: string, place: Place): Promise<ModelRun | null> {
-  for (const run of cycleSlots()) {
-    const ok = await probeRun(model, run, place)
-    if (!ok) continue
-    const started = Date.parse(`${run}Z`)
-    if (!Number.isFinite(started)) return null
-    const ageHours = Math.max(0, Math.round((Date.now() - started) / 3_600_000))
-    const hour = Number(run.slice(11, 13))
-    const day = Number(run.slice(8, 10))
-    const month = MONTHS[Number(run.slice(5, 7)) - 1] ?? ""
-    return { name, label: `${name} ${hour}z ${day} ${month}, ${ageHours} h old`, ageHours }
-  }
-  return null
 }
 
 function buildScorecard(
   place: Place,
   station: { id: string; name: string; distanceKm: number } | null,
-  hits: Array<{ hourKey: string; median: number | null; obs: number | null }> | null,
+  pack: import("./ledger").ScorePack | null,
 ): Scorecard | null {
-  if (!hits) return null
-  const rows = [...hits].reverse().map((hit) => {
+  if (!pack) return null
+  const rows = [...pack.recent].reverse().map((hit) => {
     const { weekday } = weekdayOf(hit.hourKey.slice(0, 10))
     const error = hit.median != null && hit.obs != null ? hit.median - hit.obs : null
+    const centreError = hit.centre != null && hit.obs != null ? hit.centre - hit.obs : null
     return {
       hourKey: hit.hourKey,
       label: `${weekday} ${hourLabel(hit.hourKey)}`,
       median: hit.median,
+      centre: hit.centre,
       obs: hit.obs,
       error,
+      centreError,
     }
   })
-  const errors = rows.map((row) => row.error).filter((v): v is number => v != null)
-  const mae = errors.length ? errors.reduce((sum, value) => sum + Math.abs(value), 0) / errors.length : null
   const ridge = onTheRidge(place)
   const note = !station
-    ? "No station temperature this run. The ledger still keeps the first median for each hour."
-    : ridge
-      ? `${station.name} (${station.id}) is ${station.distanceKm} km away. That station is not the ridge. Error is the median minus the station.`
-      : `${station.name} (${station.id}) is ${station.distanceKm} km away. Error is the median minus the station.`
+    ? "No station temperature this run. The ledger still keeps the first median issued at least 3 hours ahead."
+    : station.id === "MUDIE"
+      ? `Mudie is a private station, ${station.distanceKm} km from this point, not a Bureau AWS. Only forecasts issued at least 3 hours before the hour are scored. Error is that median minus the station. Centre error uses the same hours.`
+      : `${station.name} (${station.id}) is ${station.distanceKm} km away.${ridge ? " That station is not the ridge." : ""} Only forecasts issued at least 3 hours ahead are scored. Error is the median minus the station.`
   return {
     station: station?.name ?? "No station",
     stationId: station?.id ?? "",
     distanceKm: station?.distanceKm ?? null,
-    mae,
-    count: errors.length,
+    mae: pack.mae,
+    bias: pack.bias,
+    centreMae: pack.centreMae,
+    centreBias: pack.centreBias,
+    count: pack.count,
+    leadHours: 3,
     rows,
+    byHour: pack.byHour
+      .filter((row) => row.count >= 2)
+      .map((row) => ({ ...row, hour: hourLabel(`2000-01-01T${row.hour}:00`) })),
     note,
   }
 }
@@ -927,31 +971,42 @@ async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
     const ensemble = await fetchJson(ensUrl.toString()).catch(() => null)
     const past = await fortnightRain(place)
     const air = await fetchJson(airUrl.toString()).catch(() => null)
-    const [radar, ifsRun, accessRun, stations] = await Promise.all([
-      loadRadar(place.latitude, place.longitude),
-      latestCycle("ecmwf_ifs", "IFS", place),
-      latestCycle("bom_access_global", "ACCESS-G", place),
+    const [radar, runs, stations, ridgeObs, bureau, warnings] = await Promise.all([
+      loadRadar(place.latitude, place.longitude).catch(() => ({
+        site: "Sydney (Terrey Hills)",
+        clutter: false,
+        coverage: "inside" as const,
+        ranges: [],
+      })),
+      latestCycles(place).catch(() => []),
       loadStations(place),
+      loadRidgeStation(place).catch(() => null),
+      loadBureau(place).catch(() => null),
+      loadWarnings(place).catch(() => []),
     ])
-    const runs = [ifsRun, accessRun].filter((run): run is ModelRun => run != null)
-    const built = assemble(place, asLocs(forecast), ensemble, past, air, radar, runs, stations.cards, stations.note)
+    const cards = ridgeObs ? [ridgeObs.card, ...stations.cards].slice(0, 3) : stations.cards
+    const obsNote = ridgeObs
+      ? "Mudie is a private station on the ridge, not a Bureau AWS. The other cards are METARs."
+      : stations.note
+    const built = assemble(place, asLocs(forecast), ensemble, past, air, radar, runs, cards, obsNote)
+    applyBureau(built.forecast, bureau)
+    built.forecast.warnings = warnings
+    const scoreStation = ridgeObs
+      ? { id: "MUDIE", name: "Mudie", distanceKm: ridgeObs.card.distanceKm ?? 0 }
+      : stations.score
+        ? { id: stations.score.id, name: stations.score.name, distanceKm: stations.score.distanceKm }
+        : null
     const hits = await scoreHours({
       placeKey: placeKeyOf(place),
       nowHour: sydneyStamp().hourKey,
-      station: stations.score?.id ?? null,
-      obs: stations.score?.byHour ?? null,
+      station: scoreStation?.id ?? null,
+      obs: ridgeObs ? ridgeObs.byHour : (stations.score?.byHour ?? null),
       hours: built.issued,
     })
-    built.forecast.scorecard = buildScorecard(
-      place,
-      stations.score ? { id: stations.score.id, name: stations.score.name, distanceKm: stations.score.distanceKm } : null,
-      hits,
-    )
+    built.forecast.scorecard = buildScorecard(place, scoreStation, hits)
     const value: ForecastResult = { ok: true, forecast: built.forecast }
-    if (radar.ranges.length > 0) {
-      cache.set(key, { at: Date.now(), value })
-      await storeForecast(key, value)
-    }
+    cache.set(key, { at: Date.now(), value })
+    await storeForecast(key, value)
     return value
   } catch (error) {
     const message = error instanceof Error ? error.message : "The forecast could not be loaded."

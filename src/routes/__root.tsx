@@ -12,7 +12,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Multi-model weather desk for Berowra Heights and NSW. ECMWF IFS, AIFS, ICON, UKMO, GFS and the ECMWF ensemble, corrected to the ridge.",
+          "Equal-vote multi-model desk for Berowra Heights and NSW. The median of the live global models, with the centre median when dependence moves it. Not a Bureau warning service.",
       },
       { name: "theme-color", content: "#10140f" },
     ],

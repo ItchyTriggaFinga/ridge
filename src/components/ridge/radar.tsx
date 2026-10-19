@@ -35,6 +35,25 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
     return () => window.clearInterval(id)
   }, [playing, range])
 
+  if (radar.coverage === "outside") {
+    return (
+      <div>
+        <p className="rounded-xl bg-surface px-4 py-6 text-sm text-muted">
+          This place is outside the Sydney (Terrey Hills) 128 km ring. The Sydney loop would not be this place's weather,
+          so it is not shown.
+        </p>
+        <a
+          className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
+          href="https://www.bom.gov.au/australia/radar/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Bureau radar directory
+        </a>
+      </div>
+    )
+  }
+
   if (!range) {
     return (
       <div>
