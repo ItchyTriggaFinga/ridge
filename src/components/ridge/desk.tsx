@@ -34,6 +34,15 @@ function Section({ kicker, children }: { kicker: string; children: ReactNode }) 
   )
 }
 
+function Note({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="mt-2">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-accent">{summary}</summary>
+      <div className="pb-2 text-sm leading-relaxed text-muted">{children}</div>
+    </details>
+  )
+}
+
 function ModelBars({ models, medianTemp }: { models: ModelNow[]; medianTemp: number | null }) {
   const temps = models.map((m) => m.temp).filter((v): v is number => v != null)
   if (!temps.length) return null
@@ -47,7 +56,7 @@ function ModelBars({ models, medianTemp }: { models: ModelNow[]; medianTemp: num
       {ordered.map((model) => (
         <li key={model.id}>
           <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-fg">
+            <span className="text-fg" title={model.role}>
               {model.short}
               <span className="ml-2 text-xs text-muted">{model.kind === "ai" ? "AI" : "physics"}</span>
             </span>
@@ -67,7 +76,6 @@ function ModelBars({ models, medianTemp }: { models: ModelNow[]; medianTemp: num
               />
             ) : null}
           </div>
-          <p className="mt-1 text-xs text-muted">{model.role}</p>
         </li>
       ))}
     </ul>
@@ -94,51 +102,50 @@ function DayRow({ day }: { day: DayPoint }) {
           <span className="text-muted"> {round(day.tMin)}°</span>
         </p>
       </summary>
-      <div className="pb-4 pl-14 text-sm text-muted">
-        <p>
-          Wind {round(day.wind)} km/h, gusts {round(day.gust)}. UV {round(day.uv)}.
-          {day.sunrise && day.sunset ? ` Sun ${day.sunrise}–${day.sunset}.` : ""}
-        </p>
-        {day.spread != null ? (
-          <p className="mt-1">Model maxima span {day.spread.toFixed(1)}°.</p>
-        ) : null}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 pb-3 pl-14 text-sm text-muted">
+        <p>Wind {round(day.wind)} km/h</p>
+        <p>Gust {round(day.gust)}</p>
+        <p>UV {round(day.uv)}</p>
+        <p>{day.sunrise && day.sunset ? `${day.sunrise}–${day.sunset}` : "Sun –"}</p>
+        {day.spread != null ? <p>Spread {day.spread.toFixed(1)}°</p> : <p>{day.voting}/{day.models.length} models</p>}
+        {day.spread != null ? <p>{day.voting}/{day.models.length} models</p> : null}
         {day.ensLo != null && day.ensHi != null ? (
-          <p className="mt-1">
-            Ensemble maxima {Math.round(day.ensLo)}–{Math.round(day.ensHi)}°, the outer edge of each ensemble, not one
-            pooled 10–90% band. Rain runs from the driest ensemble's dry tail {mm(day.p10)} to the wettest ensemble's
-            1-in-10 {mm(day.p90)}. Chance of 5 mm {pct(day.pop5)}.
+          <p className="col-span-2">
+            Ensemble max {Math.round(day.ensLo)}–{Math.round(day.ensHi)}°
           </p>
         ) : null}
-        <p className="mt-1">
-          {day.voting} of {day.models.length} models have a maximum this day.
-        </p>
-        {day.bureau ? (
-          <p className="mt-1 text-fg">
-            Bureau {day.bureau.place}
-            {day.bureau.distanceKm != null ? ` · ${day.bureau.distanceKm} km` : ""}:{" "}
-            {day.bureau.tMax == null ? "–" : Math.round(day.bureau.tMax)}° /{" "}
-            {day.bureau.tMin == null ? "–" : Math.round(day.bureau.tMin)}°
-            {day.bureau.precis ? ` · ${day.bureau.precis}` : ""}
-            {day.bureau.rain ? ` · ${day.bureau.rain}` : ""}
-            {day.bureau.pop ? ` · ${day.bureau.pop}` : ""}. Not part of the median.
+        {day.p90 != null ? (
+          <p className="col-span-2">
+            Rain tail {mm(day.p10)}–{mm(day.p90)} · 5 mm {pct(day.pop5)}
           </p>
         ) : null}
-        {day.seaBreeze ? (
-          <p className="mt-1">Afternoon wind is onshore. Reported, not a penalty.</p>
-        ) : null}
-        {day.cape != null ? <p className="mt-1">Afternoon CAPE {Math.round(day.cape)} J/kg.</p> : null}
-        {day.outlier ? <p className="mt-1 text-fg">{day.outlier}</p> : null}
-        <ul className="mt-3 space-y-1">
-          {day.models.map((model) => (
-            <li key={model.id} className="flex justify-between gap-3">
-              <span>{model.short}</span>
-              <span>
-                {round(model.max)}° / {round(model.min)}° · {mm(model.rain)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {day.cape != null ? <p>CAPE {Math.round(day.cape)}</p> : null}
+        {day.seaBreeze ? <p>Onshore</p> : null}
       </div>
+      {day.bureau ? (
+        <p className="pb-2 pl-14 text-sm text-fg">
+          Bureau {day.bureau.place}
+          {day.bureau.distanceKm != null ? ` ${day.bureau.distanceKm} km` : ""}
+          {" · "}
+          {day.bureau.tMax == null ? "–" : Math.round(day.bureau.tMax)}°/
+          {day.bureau.tMin == null ? "–" : Math.round(day.bureau.tMin)}°
+          {day.bureau.precis ? ` · ${day.bureau.precis}` : ""}
+          {day.bureau.rain ? ` · ${day.bureau.rain}` : ""}
+          {day.bureau.pop ? ` · ${day.bureau.pop}` : ""}
+          <span className="text-muted"> · not in the median</span>
+        </p>
+      ) : null}
+      {day.outlier ? <p className="pb-2 pl-14 text-sm text-fg">{day.outlier}</p> : null}
+      <ul className="mt-1 space-y-1 pb-3 pl-14 text-sm text-muted">
+        {day.models.map((model) => (
+          <li key={model.id} className="flex justify-between gap-3">
+            <span>{model.short}</span>
+            <span>
+              {round(model.max)}° / {round(model.min)}° · {mm(model.rain)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </details>
   )
 }
@@ -191,6 +198,23 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
 
   const f = forecast
   const temps = f.modelsNow.map((m) => m.temp).filter((v): v is number => v != null)
+  const heroTemp = f.hero === "centre" ? f.centreTemp : f.now.temp
+  const lo = temps.length ? Math.round(Math.min(...temps)) : null
+  const hi = temps.length ? Math.round(Math.max(...temps)) : null
+  const today = f.days[0]
+  const splitBits = [
+    f.hero === "models" && f.centreTemp != null && f.centreCount > 1
+      ? `Centre ${Math.round(f.centreTemp)}° · ${f.centreCount} centres`
+      : f.hero === "centre"
+        ? `${f.centreCount} centres`
+        : null,
+    f.now.physics != null || f.now.ai != null
+      ? `Physics ${f.now.physics == null ? "–" : Math.round(f.now.physics)}° · AI ${f.now.ai == null ? "–" : Math.round(f.now.ai)}°`
+      : null,
+    f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6
+      ? `Mean ${f.now.mean.toFixed(1)}°`
+      : null,
+  ].filter((bit): bit is string => bit != null)
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-4 pt-0 pb-16">
@@ -204,7 +228,9 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               {f.elevation} m · {f.admin} · {f.liveModels} of {f.askedModels} models · {f.updatedLabel}
             </p>
             {f.runs.length ? (
-              <p className="mt-1 text-xs text-muted">{f.runs.map((run) => run.label).join(" · ")}</p>
+              <p className="mt-1 text-xs text-muted" title={f.runs.map((run) => run.label).join(" · ")}>
+                {f.runs.map((run) => `${run.name} ${run.ageHours}h`).join(" · ")}
+              </p>
             ) : null}
           </div>
           <button
@@ -321,53 +347,34 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       <div className={pending ? "opacity-60" : undefined} aria-busy={pending}>
         <section className="mt-6">
           <p className="text-sm text-muted">{f.condition}</p>
-          <div className="mt-1 flex items-end gap-3">
+          <div className="mt-1 flex items-end gap-4">
             <p className="font-serif text-7xl leading-none text-fg">
-              {f.hero === "centre" ? (f.centreTemp == null ? "–" : Math.round(f.centreTemp)) : f.now.temp == null ? "–" : Math.round(f.now.temp)}
+              {heroTemp == null ? "–" : Math.round(heroTemp)}
               <span className="text-4xl">°</span>
             </p>
             <div className="pb-1">
               <p className="text-sm text-accent">{f.hero === "centre" ? "Centre median" : f.cluster}</p>
               <p className="text-sm text-muted">
-                {f.hero === "centre" ? "All-model median" : "Median of"}{" "}
                 {f.hero === "centre"
-                  ? f.now.temp == null
-                    ? "–"
-                    : `${Math.round(f.now.temp)}°`
-                  : temps.length}
-                {f.hero === "models" ? `. Range ${temps.length ? `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°` : "–"}` : null}
+                  ? `All models ${f.now.temp == null ? "–" : Math.round(f.now.temp)}°`
+                  : `${temps.length} models`}
+                {lo != null && hi != null ? ` · ${lo}–${hi}°` : ""}
               </p>
-              {f.hero === "centre" && temps.length ? (
-                <p className="text-sm text-muted">
-                  Range {Math.round(Math.min(...temps))}–{Math.round(Math.max(...temps))}°. Dependence moved it by a degree.
-                </p>
-              ) : null}
-              {f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6 ? (
-                <p className="text-sm text-muted">Mean {f.now.mean.toFixed(1)}°, pulled by the tail</p>
-              ) : null}
-              {f.hero === "models" && f.centreTemp != null && f.centreCount > 1 ? (
-                <p className="text-sm text-muted">
-                  Centre median {Math.round(f.centreTemp)}°, one vote across {f.centreCount} centres
-                </p>
-              ) : null}
-              {f.now.physics != null || f.now.ai != null ? (
-                <p className="text-sm text-muted">
-                  {f.now.physics != null ? `Physics ${Math.round(f.now.physics)}°` : "Physics –"}
-                  {" · "}
-                  {f.now.ai != null ? `AI ${Math.round(f.now.ai)}°` : "AI –"}
-                </p>
-              ) : null}
             </div>
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            Feels {round(f.now.apparent)}° · Dew {round(f.now.dew)}° · {f.now.dirText ?? "–"}{" "}
-            {round(f.now.wind)} km/h · Gust {round(f.now.gust)} · {round(f.now.rh)}% ·{" "}
-            {f.now.pressure == null ? "–" : `${Math.round(f.now.pressure)} hPa`}
-            {f.now.uv != null ? ` · UV now ${Math.round(f.now.uv)}` : ""}
-            {f.now.uvPeak != null ? ` · peak ${Math.round(f.now.uvPeak)}` : ""}
+          {splitBits.length ? <p className="mt-3 text-sm text-muted">{splitBits.join(" · ")}</p> : null}
+          <p className="mt-2 text-sm text-fg">
+            Feels {round(f.now.apparent)}° · {f.now.dirText ?? "–"} {round(f.now.wind)} · gust {round(f.now.gust)} ·{" "}
+            {round(f.now.rh)}%
+            {f.now.pressure == null ? "" : ` · ${Math.round(f.now.pressure)} hPa`}
+            {f.now.uv != null ? ` · UV ${Math.round(f.now.uv)}` : ""}
+            {f.now.uvPeak != null ? `, peak ${Math.round(f.now.uvPeak)}` : ""}
           </p>
-          <p className="mt-4 text-base leading-relaxed text-fg">{f.brief}</p>
-          {f.gradient ? <p className="mt-3 text-sm leading-relaxed text-muted">{f.gradient}</p> : null}
+          {today ? (
+            <p className="mt-2 text-sm text-fg">
+              Today {today.summary.toLowerCase()} · {mm(today.rain)} · {pct(today.pop)} chance · max {round(today.tMax)}°
+            </p>
+          ) : null}
         </section>
 
         <Section kicker="Coast to plain">
@@ -398,15 +405,15 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                   </p>
                   <p className="truncate text-xs text-fg">{station.name}</p>
                   <p className="mt-2 text-xs text-muted">{station.windText ?? "–"}</p>
-                  <p className="text-xs text-muted">
-                    {station.change == null
-                      ? "No hour change"
-                      : `${station.change > 0 ? "+" : ""}${station.change.toFixed(1)}° last hour`}
-                  </p>
+                  {station.change != null ? (
+                    <p className="text-xs text-muted">
+                      {station.change > 0 ? "+" : ""}
+                      {station.change.toFixed(1)}°
+                    </p>
+                  ) : null}
                   <p className="text-xs text-muted">
                     {station.when}
                     {station.distanceKm != null ? ` · ${station.distanceKm} km` : ""}
-                    {station.elevation != null ? ` · ${Math.round(station.elevation)} m` : ""}
                   </p>
                 </article>
               ))}
@@ -433,8 +440,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
           </div>
           <p className="mt-2 text-xs text-muted">
             {f.hourlyFrom === "ensemble"
-              ? "A percent on an hour is the ensemble chance of at least 1 mm that hour, one vote per ensemble. Under 15% shows a dot. That is a heavier bar than a light shower."
-              : "Hourly ensembles did not load. A percent is how many models reach at least 1 mm that hour. The day still uses ensembles when they answered."}
+              ? "Chance of at least 1 mm. Under 15% is a dot."
+              : "Ensembles missed. Percent is how many models reach 1 mm."}
           </p>
         </Section>
 
@@ -444,23 +451,20 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               <DayRow key={day.date} day={day} />
             ))}
           </div>
-          <p className="mt-2 text-xs text-muted">
-            Open a day for every model. None are dropped for disagreeing. The range includes the tails.
-          </p>
         </Section>
 
         <Section kicker="Model desk">
-          <p className="mb-3 text-sm text-muted">
-            Sandstone line is the median, one vote per live model. White line is the mean, which shifts when a hot or
-            cold run pulls. The band is every model, including the ones that disagree. The mark on each bar is that
-            same median. Coldest at the top.
+          <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+            <span className="text-accent">Median</span>
+            <span className="text-fg">Mean</span>
+            <span>Every model</span>
           </p>
           <div className="rounded-xl bg-surface p-3">
             <FanChart points={f.fan} />
           </div>
-          <div className="mt-4">
+          <Note summary="Each model this hour">
             <ModelBars models={f.modelsNow} medianTemp={f.now.temp} />
-          </div>
+          </Note>
         </Section>
 
         <Section kicker="Ensemble rain">
@@ -488,9 +492,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             })}
           </ul>
           <p className="mt-3 text-xs text-muted">
-            {f.ensembles} ensembles ({f.ensembleNames || "none live"}), one vote each no matter how many members. Dot is
-            the median of those medians. Bar runs to the wettest ensemble's 1-in-10 case. Percent is their average
-            chance of at least 1 mm.
+            {f.ensembles} ensembles, one vote each. Dot is the median. Bar is the wettest 1-in-10.
           </p>
         </Section>
 
@@ -526,9 +528,9 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               </div>
             </div>
             <p className="mt-3 text-sm text-muted">
-              {f.storm.seaBreeze ? "Onshore afternoon" : "Not a sustained onshore wind"}
+              {f.storm.seaBreeze ? "Onshore afternoon." : "Not a sea breeze."} Shear is surface to 500 hPa
+              {f.storm.shearModels ? `, ${f.storm.shearModels} models` : ""}. Not a storm forecast by itself.
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-fg">{f.storm.detail}</p>
           </div>
         </Section>
 
@@ -562,7 +564,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                     : ` · bias ${f.scorecard.centreBias > 0 ? "+" : ""}${f.scorecard.centreBias.toFixed(1)}°`}
                 </p>
               ) : null}
-              <p className="mt-1 text-xs text-muted">{f.scorecard.note}</p>
+              <Note summary="How this score is kept">{f.scorecard.note}</Note>
               {f.scorecard.byHour.length ? (
                 <ul className="mt-3 space-y-1">
                   {f.scorecard.byHour.map((row) => (
@@ -616,7 +618,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               <p className="text-xs tracking-widest text-muted uppercase">McArthur index</p>
               <p className="mt-2 font-serif text-4xl text-fg">{f.fire.ffdi ?? "–"}</p>
               <p className="text-sm text-accent">{f.fire.category}</p>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{f.fire.detail}</p>
+              <Note summary="What this index is">{f.fire.detail}</Note>
             </article>
             <article className="rounded-xl bg-surface p-4">
               <p className="text-xs tracking-widest text-muted uppercase">Air</p>
@@ -635,59 +637,35 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
           </div>
         </Section>
 
-        <Section kicker="How this desk works">
-          <div className="space-y-3 text-sm leading-relaxed text-muted">
-            <p>
-              Thirteen global datasets are requested, and every one that answers gets the same vote: ECMWF IFS, AIFS,
-              NOAA AIGFS, GraphCast, GFS, ICON, UKMO, GEM, ARPEGE, JMA, ACCESS-G, GRAPES and KMA. No hand weights. A
-              model that disagrees stays in. The big number is the all-model median, unless the centre median differs by a
-              degree or more — then the centre median is the headline, so three NOAA runs cannot outweigh the Bureau.
-              Physics and AI medians sit under it, still unweighted. The mean is there so you can see when a tail pulls
-              it. Seamless blends and “best match” are not used — those are already someone else’s merge. Temperature
-              uses the elevation of the place, not a nearby valley floor. A day line shows how many models still have
-              a maximum, because some models end before day ten.
-            </p>
-            {f.accessNote ? <p className="text-fg">{f.accessNote}</p> : null}
-            <p>
-              Rain chance for a day is the average of each ensemble’s own probability of at least 1 mm — IFS, AIFS,
-              GEFS, ICON, GEM and ACCESS-GE — so a 51-member set cannot outvote a smaller one. The same 1 mm line is
-              used on each hour, one vote per ensemble. If the hourly ensemble is missing, the hour falls back to how
-              many deterministic models reach 1 mm, and the caption says so. The wet tail is the wettest ensemble’s
-              1-in-10, not an average that hides it, and not a pooled 10–90% band.
-            </p>
-            <p>
-              The Bureau town precis sits beside the median and is never mixed into it. Nearest published town in the
-              state precis, with the distance shown.
-            </p>
-            <p>
-              Storm weather is the afternoon with the highest CAPE in the next five days, plus the ensemble chance of
-              1 mm, the median gust, and surface-to-500 hPa shear from the models that publish that level. There is no
-              0–99 score. High CAPE without shear is not a storm forecast. An onshore wind is shown. It is not a penalty.
-            </p>
-            <p>
-              Station cards are public METARs, plus the Mudie private station when the place is near the Berowra ridge.
-              None of the METARs sits on the ridge. The scorecard keeps the first hourly median issued at least 3 hours
-              ahead, then compares it with Mudie on the ridge, or the nearest METAR elsewhere. Centre error is scored
-              on the same hours. Bias by time of day appears once an hour has two samples.
-            </p>
-            <p>
-              Fire dryness is a 14-day rain proxy, floored when no day reached 5 mm. It prefers ERA5 and says so. It
-              is not a raingauge and not a soil-moisture drought factor. The index is the median of each model's own
-              McArthur number. It is not an AFDRS rating.
-            </p>
-            <p>
-              This is not a Bureau of Meteorology warning service. If a warning is out, the warning wins.
-            </p>
-            <p className="flex flex-col gap-2">
-              <a className="text-accent" href="https://www.bom.gov.au/weather-and-climate/warnings-and-alerts" target="_blank" rel="noreferrer">
-                Bureau warnings
-              </a>
-              <a className="text-accent" href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-                Model data via Open-Meteo
-              </a>
-            </p>
-          </div>
-        </Section>
+        <section className="mt-10">
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium tracking-widest text-muted uppercase">
+              How these numbers are made
+            </summary>
+            <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted">
+              {f.gradient ? <p>{f.gradient}</p> : null}
+              {f.accessNote ? <p className="text-fg">{f.accessNote}</p> : null}
+              <ul className="list-disc space-y-2 pl-4">
+                <li>Equal vote for every model that answers. No hand weights. A disagreeing model stays in.</li>
+                <li>The headline is the all-model median. The centre median takes over only if it differs by a degree.</li>
+                <li>Rain chance is one vote per ensemble, for at least 1 mm. The bar is the wettest 1-in-10, not a pooled band.</li>
+                <li>Bureau precis is the nearest published town. It is never mixed into the median.</li>
+                <li>Shear is surface to 500 hPa, from the models that publish that level. Not a 0–99 storm score.</li>
+                <li>On the ridge the score uses Mudie, a private station, and only forecasts issued at least 3 hours ahead.</li>
+                <li>The fire index is the median of each model’s own McArthur number. Dryness is a 14-day rain proxy, not AFDRS.</li>
+                <li>Not a Bureau warning service. If a warning is out, the warning wins.</li>
+              </ul>
+              <p className="flex flex-col gap-1">
+                <a className="inline-flex min-h-11 items-center text-accent" href="https://www.bom.gov.au/weather-and-climate/warnings-and-alerts" target="_blank" rel="noreferrer">
+                  Bureau warnings
+                </a>
+                <a className="inline-flex min-h-11 items-center text-accent" href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+                  Model data via Open-Meteo
+                </a>
+              </p>
+            </div>
+          </details>
+        </section>
       </div>
     </main>
   )
