@@ -73,7 +73,6 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
   }
 
   const frame = range.frames[index] ?? range.frames[range.frames.length - 1]
-  const pixel = range.km === 64 ? "a quarter of a kilometre" : "half a kilometre"
   const coast = RADAR_COAST[range.code]
   const places = RADAR_PLACES.flatMap((place) => {
     const pin = radarPin(place.lat, place.lon, range.km)
@@ -186,13 +185,9 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
           />
         </label>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        Bureau of Meteorology, {radar.site}. Native {range.km} km picture, {pixel} per pixel.
-        {range.pinLeft == null
-          ? " This place is outside the ring."
-          : " The dot is this place, on the Bureau shoreline."}
-        {radar.clutter ? " This close to the dish, the beam is low and the ridge can clutter the echo." : ""}{" "}
-        Echoes are rain, not cloud.
+      <p className="mt-2 text-xs text-muted">
+        {radar.site}, {range.km} km. The dot is this place.
+        {radar.clutter ? " This close to the dish, the ridge can clutter the echo." : ""} Echoes are rain, not cloud.
       </p>
       <a
         className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
