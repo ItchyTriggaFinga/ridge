@@ -27,9 +27,9 @@ function pct(v: number | null): string {
 
 function Section({ kicker, children }: { kicker: string; children: ReactNode }) {
   return (
-    <section className="mt-10">
-      <h2 className="text-xs font-medium tracking-widest text-muted uppercase">{kicker}</h2>
-      <div className="mt-3">{children}</div>
+    <section className="mt-12">
+      <h2 className="text-sm text-fg">{kicker}</h2>
+      <div className="mt-3 border-t border-line pt-4">{children}</div>
     </section>
   )
 }
@@ -37,9 +37,18 @@ function Section({ kicker, children }: { kicker: string; children: ReactNode }) 
 function Note({ summary, children }: { summary: string; children: ReactNode }) {
   return (
     <details className="mt-2">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-accent">{summary}</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted">{summary}</summary>
       <div className="pb-2 text-sm leading-relaxed text-muted">{children}</div>
     </details>
+  )
+}
+
+function Fact({ label, value, tone = "fg" }: { label: string; value: string; tone?: "fg" | "rain" }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-muted">{label}</p>
+      <p className={tone === "rain" ? "mt-1 truncate text-sm text-rain" : "mt-1 truncate text-sm text-fg"}>{value}</p>
+    </div>
   )
 }
 
@@ -86,7 +95,7 @@ function DayRow({ day }: { day: DayPoint }) {
   return (
     <details className="border-b border-line">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3">
-        <div className="w-14 shrink-0">
+        <div className="w-12 shrink-0">
           <p className="text-sm text-fg">{day.weekday}</p>
           <p className="text-xs text-muted">{day.dayNum}</p>
         </div>
@@ -97,7 +106,7 @@ function DayRow({ day }: { day: DayPoint }) {
             {mm(day.rain)} · {pct(day.pop)}
           </p>
         </div>
-        <p className="text-right text-sm text-fg">
+        <p className="w-16 shrink-0 text-right text-sm text-fg">
           {round(day.tMax)}°
           <span className="text-muted"> {round(day.tMin)}°</span>
         </p>
@@ -202,40 +211,27 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
   const lo = temps.length ? Math.round(Math.min(...temps)) : null
   const hi = temps.length ? Math.round(Math.max(...temps)) : null
   const today = f.days[0]
-  const splitBits = [
-    f.hero === "models" && f.centreTemp != null && f.centreCount > 1
-      ? `Centre ${Math.round(f.centreTemp)}° · ${f.centreCount} centres`
-      : f.hero === "centre"
-        ? `${f.centreCount} centres`
-        : null,
-    f.now.physics != null || f.now.ai != null
-      ? `Physics ${f.now.physics == null ? "–" : Math.round(f.now.physics)}° · AI ${f.now.ai == null ? "–" : Math.round(f.now.ai)}°`
-      : null,
-    f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6
-      ? `Mean ${f.now.mean.toFixed(1)}°`
-      : null,
-  ].filter((bit): bit is string => bit != null)
 
   return (
-    <main className="mx-auto min-h-dvh max-w-xl px-4 pt-0 pb-16">
-      <div className="h-0.5 bg-accent" />
+    <main className="mx-auto min-h-dvh max-w-xl px-4 pt-0 pb-20">
+      <div className="h-px bg-accent" />
       <header className="sticky top-0 z-10 -mx-4 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium tracking-widest text-accent">RIDGE</p>
-            <h1 className="font-serif text-3xl leading-none text-fg">{f.placeName}</h1>
+          <div className="min-w-0">
+            <p className="text-xs text-muted">Ridge</p>
+            <h1 className="truncate font-serif text-3xl tracking-tight text-fg">{f.placeName}</h1>
             <p className="mt-1 text-xs text-muted">
               {f.elevation} m · {f.admin} · {f.liveModels} of {f.askedModels} models · {f.updatedLabel}
             </p>
             {f.runs.length ? (
-              <p className="mt-1 text-xs text-muted" title={f.runs.map((run) => run.label).join(" · ")}>
+              <p className="text-xs text-muted" title={f.runs.map((run) => run.label).join(" · ")}>
                 {f.runs.map((run) => `${run.name} ${run.ageHours}h`).join(" · ")}
               </p>
             ) : null}
           </div>
           <button
             type="button"
-            className="flex size-11 items-center justify-center rounded-full border border-line bg-surface text-fg"
+            className="flex size-11 shrink-0 items-center justify-center text-muted"
             onClick={() => load(current)}
             disabled={pending}
             aria-label="Refresh forecast"
@@ -245,27 +241,24 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </div>
       </header>
 
-      <form className="mt-4 flex gap-2" onSubmit={onSearch}>
+      <form className="mt-4 flex items-center gap-2 border-b border-line" onSubmit={onSearch}>
+        <Search className="size-4 shrink-0 text-muted" />
         <label className="min-w-0 flex-1">
           <span className="sr-only">Search an Australian place</span>
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Another town, or 2082"
-            className="h-11 w-full rounded-full border border-line bg-surface px-4 text-sm text-fg outline-none placeholder:text-muted"
+            className="h-11 w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
           />
         </label>
-        <button
-          type="submit"
-          className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-ink"
-          aria-label="Search places"
-          disabled={searching}
-        >
-          <Search className="size-4" />
+        <button type="submit" className="sr-only" disabled={searching}>
+          Search
         </button>
+        {searching ? <span className="text-xs text-muted">Searching</span> : null}
       </form>
 
-      <div className="scroller mt-3 flex gap-2 overflow-x-auto pb-1">
+      <div className="scroller -mx-4 flex gap-5 overflow-x-auto px-4">
         {PRESETS.map((preset) => {
           const on = preset.name === current.name
           return (
@@ -275,8 +268,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               onClick={() => load(preset)}
               className={
                 on
-                  ? "h-11 shrink-0 rounded-full bg-accent px-3 text-sm text-accent-ink"
-                  : "h-11 shrink-0 rounded-full border border-line bg-surface px-3 text-sm text-fg"
+                  ? "h-11 shrink-0 border-b-2 border-accent text-sm text-fg"
+                  : "h-11 shrink-0 border-b-2 border-transparent text-sm text-muted"
               }
             >
               {preset.name}
@@ -286,7 +279,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       </div>
 
       {hits.length ? (
-        <ul className="mt-2 overflow-hidden rounded-xl border border-line">
+        <ul className="mt-2 border-b border-line">
           {hits.map((hit) => (
             <li key={`${hit.name}-${hit.latitude}`}>
               <button
@@ -311,14 +304,14 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       ) : null}
 
       {error ? (
-        <p className="mt-3 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg" role="status">
+        <p className="mt-3 border border-line px-3 py-2 text-sm text-fg" role="status">
           {error}
         </p>
       ) : null}
 
       {f.warnings.length ? (
-        <div className="mt-4 rounded-xl border border-accent bg-surface px-4 py-3" role="status">
-          <p className="text-xs tracking-widest text-accent uppercase">Bureau warning</p>
+        <div className="mt-4 border border-accent px-4 py-3" role="status">
+          <p className="text-sm text-accent">Bureau warning</p>
           <ul className="mt-2 space-y-2">
             {f.warnings.map((warning) => (
               <li key={warning.id}>
@@ -345,15 +338,15 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       ) : null}
 
       <div className={pending ? "opacity-60" : undefined} aria-busy={pending}>
-        <section className="mt-6">
+        <section className="mt-8">
           <p className="text-sm text-muted">{f.condition}</p>
-          <div className="mt-1 flex items-end gap-4">
-            <p className="font-serif text-7xl leading-none text-fg">
+          <div className="mt-1 flex items-end justify-between gap-4">
+            <p className="font-serif text-7xl leading-none tracking-tight text-fg">
               {heroTemp == null ? "–" : Math.round(heroTemp)}
-              <span className="text-4xl">°</span>
+              <span className="text-4xl text-accent">°</span>
             </p>
-            <div className="pb-1">
-              <p className="text-sm text-accent">{f.hero === "centre" ? "Centre median" : f.cluster}</p>
+            <div className="pb-1 text-right">
+              <p className="text-sm text-fg">{f.hero === "centre" ? "Centre median" : f.cluster}</p>
               <p className="text-sm text-muted">
                 {f.hero === "centre"
                   ? `All models ${f.now.temp == null ? "–" : Math.round(f.now.temp)}°`
@@ -362,27 +355,46 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               </p>
             </div>
           </div>
-          {splitBits.length ? <p className="mt-3 text-sm text-muted">{splitBits.join(" · ")}</p> : null}
-          <p className="mt-2 text-sm text-fg">
-            Feels {round(f.now.apparent)}° · {f.now.dirText ?? "–"} {round(f.now.wind)} · gust {round(f.now.gust)} ·{" "}
-            {round(f.now.rh)}%
-            {f.now.pressure == null ? "" : ` · ${Math.round(f.now.pressure)} hPa`}
-            {f.now.uv != null ? ` · UV ${Math.round(f.now.uv)}` : ""}
-            {f.now.uvPeak != null ? `, peak ${Math.round(f.now.uvPeak)}` : ""}
-          </p>
+          <div className="mt-6 grid grid-cols-4 gap-3 border-t border-line pt-4">
+            <Fact
+              label={f.centreCount > 1 ? `Centre · ${f.centreCount}` : "Centre"}
+              value={f.centreTemp == null ? "–" : `${Math.round(f.centreTemp)}°`}
+            />
+            <Fact label="Physics" value={f.now.physics == null ? "–" : `${Math.round(f.now.physics)}°`} />
+            <Fact label="AI" value={f.now.ai == null ? "–" : `${Math.round(f.now.ai)}°`} />
+            <Fact label="Models" value={`${f.liveModels} of ${f.askedModels}`} />
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <Fact label="Feels" value={`${round(f.now.apparent)}°`} />
+            <Fact label="Wind" value={`${f.now.dirText ?? "–"} ${round(f.now.wind)}`} />
+            <Fact label="Gust" value={round(f.now.gust)} />
+            <Fact label="Humidity" value={`${round(f.now.rh)}%`} />
+            <Fact label="Pressure" value={f.now.pressure == null ? "–" : `${Math.round(f.now.pressure)}`} />
+            <Fact
+              label="UV"
+              value={
+                f.now.uv == null
+                  ? "–"
+                  : `${Math.round(f.now.uv)}${f.now.uvPeak == null ? "" : ` · ${Math.round(f.now.uvPeak)} peak`}`
+              }
+            />
+          </div>
+          {f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6 ? (
+            <p className="mt-3 text-xs text-muted">Mean {f.now.mean.toFixed(1)}°, pulled by the tail</p>
+          ) : null}
           {today ? (
-            <p className="mt-2 text-sm text-fg">
+            <p className="mt-4 text-sm text-fg">
               Today {today.summary.toLowerCase()} · {mm(today.rain)} · {pct(today.pop)} chance · max {round(today.tMax)}°
             </p>
           ) : null}
         </section>
 
         <Section kicker="Coast to plain">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 divide-x divide-line">
             {f.anchors.map((card) => (
-              <article key={card.name} className="rounded-xl bg-surface p-3">
-                <p className="text-xs tracking-widest text-muted uppercase">{card.role}</p>
-                <p className="mt-2 truncate font-serif text-2xl text-fg">
+              <article key={card.name} className="min-w-0 px-3 first:pl-0 last:pr-0">
+                <p className="text-xs text-muted">{card.role}</p>
+                <p className="mt-1 truncate font-serif text-2xl tracking-tight text-fg">
                   {card.temp == null ? "–" : Math.round(card.temp)}°
                 </p>
                 <p className="truncate text-xs text-fg">{card.name}</p>
@@ -396,39 +408,33 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
 
         <Section kicker="Stations">
           {f.observations.length ? (
-            <div className={f.observations.length > 2 ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
+            <div className={f.observations.length > 2 ? "grid grid-cols-3 divide-x divide-line" : "grid grid-cols-2 divide-x divide-line"}>
               {f.observations.map((station) => (
-                <article key={`${station.role}-${station.id}`} className="rounded-xl bg-surface p-3">
-                  <p className="text-xs tracking-widest text-muted uppercase">{station.role}</p>
-                  <p className="mt-2 font-serif text-2xl text-fg">
+                <article key={`${station.role}-${station.id}`} className="min-w-0 px-3 first:pl-0 last:pr-0">
+                  <p className="text-xs text-muted">{station.role}</p>
+                  <p className="mt-1 font-serif text-2xl tracking-tight text-fg">
                     {station.temp == null ? "–" : Math.round(station.temp)}°
                   </p>
                   <p className="truncate text-xs text-fg">{station.name}</p>
-                  <p className="mt-2 text-xs text-muted">{station.windText ?? "–"}</p>
-                  {station.change != null ? (
-                    <p className="text-xs text-muted">
-                      {station.change > 0 ? "+" : ""}
-                      {station.change.toFixed(1)}°
-                    </p>
-                  ) : null}
-                  <p className="text-xs text-muted">
+                  <p className="mt-2 truncate text-xs text-muted">{station.windText ?? "–"}</p>
+                  <p className="mt-2 text-xs text-muted">
                     {station.when}
+                    {station.change != null
+                      ? ` · ${station.change > 0 ? "+" : ""}${station.change.toFixed(1)}°`
+                      : ""}
                     {station.distanceKm != null ? ` · ${station.distanceKm} km` : ""}
                   </p>
                 </article>
               ))}
             </div>
           ) : null}
-          {f.obsNote ? <p className="mt-2 text-xs text-muted">{f.obsNote}</p> : null}
+          {f.obsNote ? <p className="mt-3 text-xs text-muted">{f.obsNote}</p> : null}
         </Section>
 
         <Section kicker="Next 36 hours">
-          <div className="scroller -mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
+          <div className="scroller -mx-4 flex overflow-x-auto border-y border-line">
             {f.hourly.map((hour) => (
-              <article
-                key={hour.time}
-                className="min-w-16 shrink-0 rounded-xl bg-surface px-2 py-3 text-center"
-              >
+              <article key={hour.time} className="min-w-16 shrink-0 border-r border-line px-2 py-3 text-center last:border-r-0">
                 <p className="text-xs whitespace-nowrap text-muted">{hour.label}</p>
                 <div className="mt-2 flex justify-center text-fg">
                   <WeatherGlyph code={hour.code} time={hour.time} />
@@ -446,7 +452,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </Section>
 
         <Section kicker="Ten days">
-          <div className="rounded-xl bg-surface px-3">
+          <div>
             {f.days.map((day) => (
               <DayRow key={day.date} day={day} />
             ))}
@@ -455,11 +461,17 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
 
         <Section kicker="Model desk">
           <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-            <span className="text-accent">Median</span>
-            <span className="text-fg">Mean</span>
-            <span>Every model</span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-0.5 w-4 bg-accent" /> Median
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-px w-4 bg-fg" /> Mean
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2 w-4 bg-line" /> Every model
+            </span>
           </p>
-          <div className="rounded-xl bg-surface p-3">
+          <div className="border border-line px-1 py-2">
             <FanChart points={f.fan} />
           </div>
           <Note summary="Each model this hour">
@@ -497,41 +509,17 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </Section>
 
         <Section kicker="Storm ingredients">
-          <div className="rounded-xl bg-surface p-4">
-            <p className="text-sm text-accent">{f.storm.day}</p>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-xs tracking-widest text-muted uppercase">CAPE</p>
-                <p className="mt-1 font-serif text-3xl text-fg">
-                  {f.storm.cape == null ? "–" : Math.round(f.storm.cape)}
-                </p>
-                <p className="text-xs text-muted">J/kg</p>
-              </div>
-              <div>
-                <p className="text-xs tracking-widest text-muted uppercase">1 mm</p>
-                <p className="mt-1 font-serif text-3xl text-rain">{pct(f.storm.pop)}</p>
-                <p className="text-xs text-muted">ensemble</p>
-              </div>
-              <div>
-                <p className="text-xs tracking-widest text-muted uppercase">Gust</p>
-                <p className="mt-1 font-serif text-3xl text-fg">
-                  {f.storm.gust == null ? "–" : Math.round(f.storm.gust)}
-                </p>
-                <p className="text-xs text-muted">km/h</p>
-              </div>
-              <div>
-                <p className="text-xs tracking-widest text-muted uppercase">Shear</p>
-                <p className="mt-1 font-serif text-3xl text-fg">
-                  {f.storm.shear == null ? "–" : Math.round(f.storm.shear)}
-                </p>
-                <p className="text-xs text-muted">km/h to 500 hPa</p>
-              </div>
-            </div>
-            <p className="mt-3 text-sm text-muted">
-              {f.storm.seaBreeze ? "Onshore afternoon." : "Not a sea breeze."} Shear is surface to 500 hPa
-              {f.storm.shearModels ? `, ${f.storm.shearModels} models` : ""}. Not a storm forecast by itself.
-            </p>
+          <p className="text-sm text-fg">{f.storm.day}</p>
+          <div className="mt-3 grid grid-cols-4 gap-3">
+            <Fact label="CAPE" value={f.storm.cape == null ? "–" : String(Math.round(f.storm.cape))} />
+            <Fact label="1 mm" value={pct(f.storm.pop)} tone="rain" />
+            <Fact label="Gust" value={f.storm.gust == null ? "–" : String(Math.round(f.storm.gust))} />
+            <Fact label="Shear" value={f.storm.shear == null ? "–" : String(Math.round(f.storm.shear))} />
           </div>
+          <p className="mt-3 text-xs text-muted">
+            {f.storm.seaBreeze ? "Onshore afternoon." : "Not a sea breeze."} Shear is surface to 500 hPa
+            {f.storm.shearModels ? `, ${f.storm.shearModels} models` : ""}. Not a storm forecast by itself.
+          </p>
         </Section>
 
         <Section kicker="Radar">
@@ -540,30 +528,24 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
 
         {f.scorecard ? (
           <Section kicker="Scorecard">
-            <div className="rounded-xl bg-surface p-4">
-              <p className="text-sm text-fg">
-                {f.scorecard.mae == null ? "No closed hours yet" : `MAE ${f.scorecard.mae.toFixed(1)}°`}
-                {f.scorecard.bias == null ? null : (
-                  <span className="text-muted">
-                    {" "}
-                    · bias {f.scorecard.bias > 0 ? "+" : ""}
-                    {f.scorecard.bias.toFixed(1)}°
-                  </span>
-                )}
-                <span className="text-muted">
-                  {" "}
-                  · {f.scorecard.count} {f.scorecard.count === 1 ? "hour" : "hours"} · {f.scorecard.leadHours} h lead ·{" "}
-                  {f.scorecard.station}
-                </span>
-              </p>
-              {f.scorecard.centreMae != null ? (
-                <p className="mt-1 text-sm text-muted">
-                  Centre MAE {f.scorecard.centreMae.toFixed(1)}°
-                  {f.scorecard.centreBias == null
-                    ? ""
-                    : ` · bias ${f.scorecard.centreBias > 0 ? "+" : ""}${f.scorecard.centreBias.toFixed(1)}°`}
-                </p>
-              ) : null}
+            <div className="grid grid-cols-2 gap-3">
+              <Fact
+                label={f.scorecard.station || "Median"}
+                value={f.scorecard.mae == null ? "No closed hours" : `MAE ${f.scorecard.mae.toFixed(1)}°`}
+              />
+              <Fact
+                label="Centre"
+                value={f.scorecard.centreMae == null ? "–" : `MAE ${f.scorecard.centreMae.toFixed(1)}°`}
+              />
+              <Fact
+                label="Bias"
+                value={f.scorecard.bias == null ? "–" : `${f.scorecard.bias > 0 ? "+" : ""}${f.scorecard.bias.toFixed(1)}°`}
+              />
+              <Fact
+                label="Sample"
+                value={`${f.scorecard.count} h · ${f.scorecard.leadHours} h lead`}
+              />
+            </div>
               <Note summary="How this score is kept">{f.scorecard.note}</Note>
               {f.scorecard.byHour.length ? (
                 <ul className="mt-3 space-y-1">
@@ -608,38 +590,37 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                   The first median for each hour is kept. It is scored after that hour, against the station.
                 </p>
               )}
-            </div>
           </Section>
         ) : null}
 
         <Section kicker="Fire and air">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <article className="rounded-xl bg-surface p-4">
-              <p className="text-xs tracking-widest text-muted uppercase">McArthur index</p>
-              <p className="mt-2 font-serif text-4xl text-fg">{f.fire.ffdi ?? "–"}</p>
-              <p className="text-sm text-accent">{f.fire.category}</p>
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <p className="text-xs text-muted">McArthur</p>
+              <p className="mt-1 font-serif text-3xl tracking-tight text-fg">{f.fire.ffdi ?? "–"}</p>
+              <p className="text-sm text-muted">{f.fire.category}</p>
               <Note summary="What this index is">{f.fire.detail}</Note>
-            </article>
-            <article className="rounded-xl bg-surface p-4">
-              <p className="text-xs tracking-widest text-muted uppercase">Air</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Air</p>
               {f.air ? (
                 <>
-                  <p className="mt-2 font-serif text-4xl text-fg">{f.air.label}</p>
-                  <p className="mt-2 text-sm text-muted">
-                    PM2.5 {f.air.pm25 == null ? "–" : f.air.pm25.toFixed(1)} µg/m³ · PM10{" "}
-                    {f.air.pm10 == null ? "–" : Math.round(f.air.pm10)} · US AQI {f.air.aqi ?? "–"}
+                  <p className="mt-1 font-serif text-3xl tracking-tight text-fg">{f.air.label}</p>
+                  <p className="mt-2 text-xs text-muted">
+                    PM2.5 {f.air.pm25 == null ? "–" : f.air.pm25.toFixed(1)} · PM10{" "}
+                    {f.air.pm10 == null ? "–" : Math.round(f.air.pm10)} · AQI {f.air.aqi ?? "–"}
                   </p>
                 </>
               ) : (
                 <p className="mt-2 text-sm text-muted">Air quality did not load.</p>
               )}
-            </article>
+            </div>
           </div>
         </Section>
 
         <section className="mt-10">
           <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium tracking-widest text-muted uppercase">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted">
               How these numbers are made
             </summary>
             <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted">
