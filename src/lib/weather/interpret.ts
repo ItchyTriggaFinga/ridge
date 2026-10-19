@@ -110,6 +110,7 @@ export function summaryFor(pop: number | null, rain: number | null, code: number
   if ((cape ?? 0) >= 1000 && (pop ?? 0) >= 0.3) return "Storm ingredients"
   if ((pop != null && pop >= 0.6) || (rain != null && rain >= 8)) return "Rain likely"
   if ((pop != null && pop >= 0.3) || (rain != null && rain >= 1)) return "Shower risk"
+  if (code != null && code >= 51) return conditionLabel(code)
   if (code != null && code >= 45 && code < 51) return "Fog"
   if (code != null && code >= 3) return "Cloudy spells"
   return "Mostly fine"
@@ -156,6 +157,96 @@ export function droughtFromRain(rain14: number | null): { df: number; known: boo
   if (rain14 == null) return { df: 6, known: false }
   const df = 10 * Math.exp(-Math.max(0, rain14) / 22)
   return { df: Math.min(10, Math.max(1, df)), known: true }
+}
+
+/** A dry fortnight of drizzle is not a soaking. Floor the proxy when no day reached 5 mm. */
+export function droughtFactor(
+  rain14: number | null,
+  sinceSoak: { capped: boolean } | null,
+): { df: number; known: boolean } {
+  const base = droughtFromRain(rain14)
+  if (!base.known || !sinceSoak?.capped) return base
+  return { df: Math.max(base.df, 8), known: true }
+}
+
+/** Days since a daily fall of at least `threshold` mm. Capped means the whole window was lighter. */
+export function daysSinceSoak(dailyOldestFirst: number[], threshold = 5): { days: number; capped: boolean } {
+  let days = 0
+  for (let i = dailyOldestFirst.length - 1; i >= 0; i--) {
+    const value = dailyOldestFirst[i]
+    if (value != null && Number.isFinite(value) && value >= threshold) return { days, capped: false }
+    days += 1
+  }
+  return { days, capped: true }
+}
+
+/** The hero is the centre median only when dependence moves the number by a degree or more. */
+export function heroChoice(all: number | null, centre: number | null): "models" | "centre" {
+  if (all == null || centre == null) return "models"
+  return Math.abs(all - centre) >= 1 ? "centre" : "models"
+}
+
+/** Driest ensemble p10 and wettest ensemble p90. An outer edge, not a pooled percentile. */
+export function rainEnvelope(dryEdges: number[], wetEdges: number[]): { dry: number | null; wet: number | null } {
+  const dry = dryEdges.filter((value) => Number.isFinite(value))
+  const wet = wetEdges.filter((value) => Number.isFinite(value))
+  return {
+    dry: dry.length ? Math.min(...dry) : null,
+    wet: wet.length ? Math.max(...wet) : null,
+  }
+}
+
+/** Vector difference of two meteorological winds, in the same speed unit. */
+export function shearKmh(lowSpeed: number, lowDir: number, highSpeed: number, highDir: number): number | null {
+  if (![lowSpeed, lowDir, highSpeed, highDir].every((value) => Number.isFinite(value))) return null
+  const comp = (speed: number, dir: number) => {
+    const rad = (dir * Math.PI) / 180
+    return { u: -speed * Math.sin(rad), v: -speed * Math.cos(rad) }
+  }
+  const low = comp(lowSpeed, lowDir)
+  const high = comp(highSpeed, highDir)
+  return Math.hypot(high.u - low.u, high.v - low.v)
+}
+
+function sydneyOffsetMs(date: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Australia/Sydney",
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date)
+  const map: Record<string, string> = {}
+  for (const part of parts) {
+    if (part.type !== "literal") map[part.type] = part.value
+  }
+  const hour = map.hour === "24" ? 0 : Number(map.hour)
+  const asUtc = Date.UTC(
+    Number(map.year),
+    Number(map.month) - 1,
+    Number(map.day),
+    hour,
+    Number(map.minute),
+    Number(map.second),
+  )
+  return asUtc - date.getTime()
+}
+
+/** `YYYY-MM-DDTHH:mm` in Australia/Sydney, as a UTC epoch. */
+export function sydneyLocalToUtc(hourKey: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(hourKey)
+  if (!match) return null
+  const utcGuess = Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+  )
+  return utcGuess - sydneyOffsetMs(new Date(utcGuess))
 }
 
 export function ffdiCategory(v: number): string {
@@ -274,6 +365,7 @@ export function writeBrief(input: {
   gust: number | null
   spread: number | null
   spreadWhen: string
+  hero: "models" | "centre"
 }): string {
   const bits: string[] = []
   if (input.temp != null && input.lo != null && input.hi != null) {
@@ -284,15 +376,21 @@ export function writeBrief(input: {
         : input.mean != null
           ? ` Mean ${input.mean.toFixed(1)}° sits on the median.`
           : ""
-    const centre =
-      input.centre != null && input.centres > 1 && Math.abs(input.centre - input.temp) >= 1
-        ? ` Centre median ${Math.round(input.centre)}°, one vote for each of ${input.centres} centres.`
-        : input.centre != null && input.centres > 1
-          ? ` Centre median ${Math.round(input.centre)}° across ${input.centres} centres, within a degree of the all-model median.`
-          : ""
-    bits.push(
-      `This hour ${where}, ${input.live} models each have one vote and none were dropped. Median ${Math.round(input.temp)}°, full range ${Math.round(input.lo)}–${Math.round(input.hi)}°.${pull}${centre}`,
-    )
+    if (input.hero === "centre" && input.centre != null) {
+      bits.push(
+        `This hour ${where}, the headline is the centre median ${Math.round(input.centre)}°, one vote for each of ${input.centres} centres. The all-model median is ${Math.round(input.temp)}°, full range ${Math.round(input.lo)}–${Math.round(input.hi)}°.${pull}`,
+      )
+    } else {
+      const centre =
+        input.centre != null && input.centres > 1 && Math.abs(input.centre - input.temp) >= 1
+          ? ` Centre median ${Math.round(input.centre)}°, one vote for each of ${input.centres} centres.`
+          : input.centre != null && input.centres > 1
+            ? ` Centre median ${Math.round(input.centre)}° across ${input.centres} centres, within a degree of the all-model median.`
+            : ""
+      bits.push(
+        `This hour ${where}, ${input.live} models each have one vote and none were dropped. Median ${Math.round(input.temp)}°, full range ${Math.round(input.lo)}–${Math.round(input.hi)}°.${pull}${centre}`,
+      )
+    }
   }
 
   if (input.wind != null && input.dir != null) {

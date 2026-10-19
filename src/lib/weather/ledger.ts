@@ -1,16 +1,41 @@
 import { getSql } from "@/lib/db"
-import type { ForecastResult } from "./types"
+import { sydneyLocalToUtc } from "./interpret"
+import type { ForecastResult, HourScore } from "./types"
+
+const LEAD_MS = 3 * 60 * 60 * 1000
 
 export type ScoreHit = {
   hourKey: string
   median: number | null
+  centre: number | null
   obs: number | null
+}
+
+export type ScorePack = {
+  recent: ScoreHit[]
+  mae: number | null
+  bias: number | null
+  centreMae: number | null
+  centreBias: number | null
+  count: number
+  byHour: HourScore[]
 }
 
 function num(value: unknown): number | null {
   if (value == null) return null
   const n = typeof value === "number" ? value : Number(value)
   return Number.isFinite(n) ? n : null
+}
+
+function mean(values: number[]): number | null {
+  if (!values.length) return null
+  return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+function leadOk(hourKey: string, issuedAt: number): boolean {
+  const valid = sydneyLocalToUtc(hourKey)
+  if (valid == null || !Number.isFinite(issuedAt)) return false
+  return valid - issuedAt >= LEAD_MS
 }
 
 export async function cachedForecast(
@@ -55,11 +80,14 @@ export async function scoreHours(input: {
   station: string | null
   obs: Record<string, number> | null
   hours: Array<{ hourKey: string; median: number | null; centre: number | null }>
-}): Promise<ScoreHit[] | null> {
+}): Promise<ScorePack | null> {
   try {
     const sql = await getSql()
+    const nowMs = Date.now()
     for (const hour of input.hours) {
-      if (hour.median == null || hour.hourKey < input.nowHour) continue
+      if (hour.median == null) continue
+      const valid = sydneyLocalToUtc(hour.hourKey)
+      if (valid == null || valid - nowMs < LEAD_MS) continue
       await sql`
         insert into ridge_score (place_key, hour_key, median_c, centre_c)
         values (${input.placeKey}, ${hour.hourKey}, ${hour.median}, ${hour.centre})
@@ -81,18 +109,59 @@ export async function scoreHours(input: {
     old.setUTCDate(old.getUTCDate() - 14)
     const oldKey = old.toISOString().slice(0, 13) + ":00"
     await sql`delete from ridge_score where place_key = ${input.placeKey} and hour_key < ${oldKey}`
-    const rows = await sql<{ hour_key: string; median_c: unknown; obs_c: unknown }>`
-      select hour_key, median_c, obs_c
+    const rows = await sql<{
+      hour_key: string
+      median_c: unknown
+      centre_c: unknown
+      obs_c: unknown
+      issued_at: string | Date
+    }>`
+      select hour_key, median_c, centre_c, obs_c, issued_at
       from ridge_score
       where place_key = ${input.placeKey} and obs_c is not null and hour_key <= ${input.nowHour}
       order by hour_key desc
-      limit 12
+      limit 336
     `
-    return rows.map((row) => ({
-      hourKey: row.hour_key,
-      median: num(row.median_c),
-      obs: num(row.obs_c),
-    }))
+    const scored = rows
+      .map((row) => ({
+        hourKey: row.hour_key,
+        median: num(row.median_c),
+        centre: num(row.centre_c),
+        obs: num(row.obs_c),
+        issuedAt: new Date(row.issued_at).getTime(),
+      }))
+      .filter((row) => leadOk(row.hourKey, row.issuedAt))
+    const errors = scored
+      .map((row) => (row.median != null && row.obs != null ? row.median - row.obs : null))
+      .filter((value): value is number => value != null)
+    const centreErrors = scored
+      .map((row) => (row.centre != null && row.obs != null ? row.centre - row.obs : null))
+      .filter((value): value is number => value != null)
+    const buckets = new Map<string, number[]>()
+    for (const row of scored) {
+      if (row.median == null || row.obs == null) continue
+      const hour = row.hourKey.slice(11, 13)
+      const list = buckets.get(hour) ?? []
+      list.push(row.median - row.obs)
+      buckets.set(hour, list)
+    }
+    const byHour = [...buckets.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([hour, values]) => ({
+        hour,
+        bias: mean(values) ?? 0,
+        mae: mean(values.map((value) => Math.abs(value))) ?? 0,
+        count: values.length,
+      }))
+    return {
+      recent: scored.slice(0, 12).map(({ hourKey, median, centre, obs }) => ({ hourKey, median, centre, obs })),
+      mae: mean(errors.map((value) => Math.abs(value))),
+      bias: mean(errors),
+      centreMae: mean(centreErrors.map((value) => Math.abs(value))),
+      centreBias: mean(centreErrors),
+      count: errors.length,
+      byHour,
+    }
   } catch {
     return null
   }

@@ -60,10 +60,16 @@ async function loadRange(
 }
 
 export async function loadRadar(lat: number, lon: number): Promise<RadarView> {
+  if (radarDistanceKm(lat, lon) > 128) {
+    return { site: SITE.name, clutter: false, coverage: "outside", ranges: [] }
+  }
   const loaded = await Promise.all(PRODUCTS.map((product) => loadRange(product, lat, lon).catch(() => null)))
+  const ranges = loaded.filter((range): range is RadarRange => range != null)
+  const inside = ranges.some((range) => range.pinLeft != null)
   return {
     site: SITE.name,
     clutter: radarDistanceKm(lat, lon) < 18,
-    ranges: loaded.filter((range): range is RadarRange => range != null),
+    coverage: inside || ranges.length === 0 ? "inside" : "outside",
+    ranges: inside ? ranges : [],
   }
 }

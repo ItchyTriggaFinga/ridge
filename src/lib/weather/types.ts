@@ -62,6 +62,10 @@ export type DayPoint = {
   models: DayModel[]
   cape: number | null
   seaBreeze: boolean
+  voting: number
+  shear: number | null
+  shearModels: number
+  bureau: BureauDay | null
 }
 
 export type FanPoint = {
@@ -83,6 +87,24 @@ export type AnchorCard = {
   windText: string | null
 }
 
+export type BureauDay = {
+  place: string
+  distanceKm: number | null
+  tMax: number | null
+  tMin: number | null
+  precis: string | null
+  rain: string | null
+  pop: string | null
+}
+
+export type WarningNote = {
+  id: string
+  title: string
+  headline: string
+  state: string
+  major: boolean
+}
+
 export type RadarFrame = {
   label: string
   src: string
@@ -102,6 +124,7 @@ export type RadarRange = {
 export type RadarView = {
   site: string
   clutter: boolean
+  coverage: "inside" | "outside"
   ranges: RadarRange[]
 }
 
@@ -127,8 +150,17 @@ export type ScoreRow = {
   hourKey: string
   label: string
   median: number | null
+  centre: number | null
   obs: number | null
   error: number | null
+  centreError: number | null
+}
+
+export type HourScore = {
+  hour: string
+  bias: number
+  mae: number
+  count: number
 }
 
 export type Scorecard = {
@@ -136,8 +168,13 @@ export type Scorecard = {
   stationId: string
   distanceKm: number | null
   mae: number | null
+  bias: number | null
+  centreMae: number | null
+  centreBias: number | null
   count: number
+  leadHours: number
   rows: ScoreRow[]
+  byHour: HourScore[]
   note: string
 }
 
@@ -152,6 +189,10 @@ export type Forecast = {
   cluster: string
   centreTemp: number | null
   centreCount: number
+  hero: "models" | "centre"
+  warnings: WarningNote[]
+  bureauPlace: string | null
+  bureauDistanceKm: number | null
   runs: ModelRun[]
   hourlyFrom: "ensemble" | "models"
   now: {
@@ -169,6 +210,9 @@ export type Forecast = {
     lo: number | null
     hi: number | null
     uv: number | null
+    uvPeak: number | null
+    physics: number | null
+    ai: number | null
   }
   modelsNow: ModelNow[]
   hourly: HourPoint[]
@@ -184,6 +228,8 @@ export type Forecast = {
     pop: number | null
     gust: number | null
     seaBreeze: boolean
+    shear: number | null
+    shearModels: number
     detail: string
   }
   fire: {
