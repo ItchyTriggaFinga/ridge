@@ -1,3 +1,5 @@
 {
-  "installCommand": "npm install --omit=dev --no-audit --no-fund"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm install --omit=dev --no-audit --no-fund",
+  "regions": ["syd1"]
 }

@@ -207,9 +207,13 @@ export function readGrokProjectId() {
   return String(fromProcess ?? "").trim();
 }
 
+/**
+ * The grok.com extensions script is OFF unless VITE_GROK_EXTENSIONS is exactly "1".
+ * Ridge no longer runs on Grok's hosting, so nothing on the page should call grok.com.
+ */
 export function readGrokExtensionsEnabled() {
   const fromProcess = typeof process !== "undefined" ? process.env?.VITE_GROK_EXTENSIONS : "";
-  return String(fromProcess ?? "").trim() !== "0";
+  return String(fromProcess ?? "").trim() === "1";
 }
 
 export function readXCreator() {
