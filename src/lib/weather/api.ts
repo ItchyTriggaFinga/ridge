@@ -5,7 +5,7 @@ import { loadStations } from "./observations"
 import { loadRadar } from "./radar"
 import { loadRidgeStation } from "./ridge-obs"
 import { latestCycles } from "./runs"
-import { BEROWRA, near, onTheRidge, RICHMOND, SYDNEY, trioFor, type Place } from "./places"
+import { BEROWRA, near, onTheRidge, PRESETS, RICHMOND, SYDNEY, trioFor, type Place } from "./places"
 import {
   aqiLabel,
   average,
@@ -59,7 +59,15 @@ type Cell = number | string | null
 type Block = { time: string[] } & Record<string, Cell[]>
 type Loc = { hourly?: Block; daily?: Block }
 
+/**
+ * An hour counts as wet at 0.2 mm, the smallest amount a raingauge records.
+ * The day threshold stays 1 mm. Using 1 mm for a single hour made a 96% wet day
+ * show every hour as under 15%.
+ */
+export const HOUR_WET_MM = 0.2
+
 const cache = new Map<string, { at: number; value: ForecastResult }>()
+const CACHE_LIMIT = 40
 const inflight = new Map<string, Promise<ForecastResult>>()
 const TTL = 8 * 60 * 1000
 
@@ -117,9 +125,9 @@ function at(series: Num[] | null, i: number): Num {
 
 async function fetchJson(url: string): Promise<unknown> {
   let last = "Weather service did not respond"
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(40000),
+      signal: AbortSignal.timeout(20000),
       headers: { Accept: "application/json", "User-Agent": "Ridge/1.0 (Berowra Heights forecast)" },
     })
     if (res.status === 429 || res.status === 503) {
@@ -132,7 +140,7 @@ async function fetchJson(url: string): Promise<unknown> {
     const body: unknown = await res.json()
     if (body && typeof body === "object" && "error" in body && (body as { error?: boolean }).error) {
       const reason = (body as { reason?: string }).reason ?? ""
-      if (/concurrent|too many/i.test(reason) && attempt < 3) {
+      if (/concurrent|too many/i.test(reason) && attempt < 2) {
         last = reason
         await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)))
         continue
@@ -321,7 +329,7 @@ function assemble(
     if (!systems.length) return null
     const votes: number[] = []
     for (const sys of systems) {
-      const p = fraction(column(sys.cols, ei as number), (v) => v >= 1)
+      const p = fraction(column(sys.cols, ei as number), (v) => v >= HOUR_WET_MM)
       if (p != null) votes.push(p)
     }
     return average(votes)
@@ -359,7 +367,7 @@ function assemble(
       temp: mid,
       apparent: blend("apparent_temperature", i),
       rain: median(rainVotes),
-      pop: hourlyFrom === "ensemble" ? ensembleHourPop(time) : fraction(rainVotes, (v) => v >= 1),
+      pop: hourlyFrom === "ensemble" ? ensembleHourPop(time) : fraction(rainVotes, (v) => v >= HOUR_WET_MM),
       wind: blend("wind_speed_10m", i),
       gust: blend("wind_gusts_10m", i),
       dir: windDir,
@@ -697,6 +705,7 @@ function assemble(
     centreCount,
     hero,
     warnings: [],
+    warningsChecked: false,
     bureauPlace: null,
     bureauDistanceKm: null,
     runs,
@@ -728,6 +737,7 @@ function assemble(
     observations,
     obsNote,
     scorecard: null,
+    scoreStatus: "unavailable",
     storm: {
       day: dayName,
       cape: peakDay?.cape ?? null,
@@ -776,7 +786,7 @@ function stringAt(
 }
 
 function cacheKey(place: Place): string {
-  return `v9:${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${Math.round(place.elevation)}`
+  return `v10:${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${Math.round(place.elevation)}`
 }
 
 function placeKeyOf(place: Place): string {
@@ -919,6 +929,17 @@ function buildScorecard(
   }
 }
 
+/** Keep the in-memory cache small: searched places would otherwise pile up in a warm instance. */
+function remember(key: string, value: ForecastResult, at = Date.now()): void {
+  cache.delete(key)
+  cache.set(key, { at, value })
+  while (cache.size > CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
 async function load(place: Place): Promise<ForecastResult> {
   const key = cacheKey(place)
   const hit = cache.get(key)
@@ -932,10 +953,11 @@ async function load(place: Place): Promise<ForecastResult> {
 
 async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
   try {
-    const { cachedForecast, storeForecast, scoreHours } = await import("./ledger")
+    // Loaded lazily so the database client stays out of the browser bundle.
+    const { cachedForecast, storeForecast, scoreHours, databaseReady } = await import("./ledger")
     const stored = await cachedForecast(key, TTL)
     if (stored) {
-      cache.set(key, { at: stored.storedAt, value: stored.value })
+      remember(key, stored.value, stored.storedAt)
       return stored.value
     }
 
@@ -967,11 +989,13 @@ async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
     airUrl.searchParams.set("current", "pm2_5,pm10,us_aqi")
     airUrl.searchParams.set("timezone", "Australia/Sydney")
 
-    const forecast = await fetchJson(forecastUrl.toString())
-    const ensemble = await fetchJson(ensUrl.toString()).catch(() => null)
-    const past = await fortnightRain(place)
-    const air = await fetchJson(airUrl.toString()).catch(() => null)
-    const [radar, runs, stations, ridgeObs, bureau, warnings] = await Promise.all([
+    // Everything is fetched at once. Open-Meteo "too many concurrent requests"
+    // replies are retried inside fetchJson.
+    const [forecast, ensemble, past, air, radar, runs, stations, ridgeObs, bureau, warningCheck] = await Promise.all([
+      fetchJson(forecastUrl.toString()),
+      fetchJson(ensUrl.toString()).catch(() => null),
+      fortnightRain(place),
+      fetchJson(airUrl.toString()).catch(() => null),
       loadRadar(place.latitude, place.longitude).catch(() => ({
         site: "Sydney (Terrey Hills)",
         clutter: false,
@@ -982,7 +1006,7 @@ async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
       loadStations(place),
       loadRidgeStation(place).catch(() => null),
       loadBureau(place).catch(() => null),
-      loadWarnings(place).catch(() => []),
+      loadWarnings(place).catch(() => ({ checked: false, warnings: [] })),
     ])
     const cards = ridgeObs ? [ridgeObs.card, ...stations.cards].slice(0, 3) : stations.cards
     const obsNote = ridgeObs
@@ -990,22 +1014,33 @@ async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
       : stations.note
     const built = assemble(place, asLocs(forecast), ensemble, past, air, radar, runs, cards, obsNote)
     applyBureau(built.forecast, bureau)
-    built.forecast.warnings = warnings
-    const scoreStation = ridgeObs
-      ? { id: "MUDIE", name: "Mudie", distanceKm: ridgeObs.card.distanceKm ?? 0 }
-      : stations.score
-        ? { id: stations.score.id, name: stations.score.name, distanceKm: stations.score.distanceKm }
-        : null
-    const hits = await scoreHours({
-      placeKey: placeKeyOf(place),
-      nowHour: sydneyStamp().hourKey,
-      station: scoreStation?.id ?? null,
-      obs: ridgeObs ? ridgeObs.byHour : (stations.score?.byHour ?? null),
-      hours: built.issued,
-    })
-    built.forecast.scorecard = buildScorecard(place, scoreStation, hits)
+    built.forecast.warnings = warningCheck.warnings
+    built.forecast.warningsChecked = warningCheck.checked
+
+    // Only the preset places are scored, so the ledger cannot grow without limit.
+    const scored = PRESETS.some((preset) => near(preset, place, 2))
+    if (!scored) {
+      built.forecast.scoreStatus = "not-scored"
+    } else if (!databaseReady()) {
+      built.forecast.scoreStatus = "no-database"
+    } else {
+      const scoreStation = ridgeObs
+        ? { id: "MUDIE", name: "Mudie", distanceKm: ridgeObs.card.distanceKm ?? 0 }
+        : stations.score
+          ? { id: stations.score.id, name: stations.score.name, distanceKm: stations.score.distanceKm }
+          : null
+      const hits = await scoreHours({
+        placeKey: placeKeyOf(place),
+        nowHour: sydneyStamp().hourKey,
+        station: scoreStation?.id ?? null,
+        obs: ridgeObs ? ridgeObs.byHour : (stations.score?.byHour ?? null),
+        hours: built.issued,
+      })
+      built.forecast.scorecard = buildScorecard(place, scoreStation, hits)
+      built.forecast.scoreStatus = built.forecast.scorecard ? "ok" : "unavailable"
+    }
     const value: ForecastResult = { ok: true, forecast: built.forecast }
-    cache.set(key, { at: Date.now(), value })
+    remember(key, value)
     await storeForecast(key, value)
     return value
   } catch (error) {
