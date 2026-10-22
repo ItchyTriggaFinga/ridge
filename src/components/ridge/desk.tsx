@@ -358,7 +358,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         <section className="mt-8">
           <p className="text-sm text-muted">{f.condition}</p>
           <div className="mt-1 flex items-end justify-between gap-4">
-            <p className="font-serif text-7xl leading-none tracking-tight text-fg">
+            <p className="font-figure text-7xl font-medium leading-none tracking-tight text-fg">
               {heroTemp == null ? "–" : Math.round(heroTemp)}
               <span className="text-4xl text-accent">°</span>
             </p>
@@ -411,7 +411,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             {f.anchors.map((card) => (
               <article key={card.name} className="min-w-0 px-3 first:pl-0 last:pr-0">
                 <p className="text-xs text-muted">{card.role}</p>
-                <p className="mt-1 truncate font-serif text-2xl tracking-tight text-fg">
+                <p className="mt-1 truncate font-figure text-2xl font-medium tracking-tight text-fg">
                   {card.temp == null ? "–" : Math.round(card.temp)}°
                 </p>
                 <p className="truncate text-xs text-fg">{card.name}</p>
@@ -429,7 +429,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               {f.observations.map((station) => (
                 <article key={`${station.role}-${station.id}`} className="min-w-0 px-3 first:pl-0 last:pr-0">
                   <p className="text-xs text-muted">{station.role}</p>
-                  <p className="mt-1 font-serif text-2xl tracking-tight text-fg">
+                  <p className="mt-1 font-figure text-2xl font-medium tracking-tight text-fg">
                     {station.temp == null ? "–" : Math.round(station.temp)}°
                   </p>
                   <p className="truncate text-xs text-fg">{station.name}</p>
@@ -629,7 +629,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
           <div className="grid grid-cols-2 gap-6">
             <div>
               <p className="text-xs text-muted">McArthur</p>
-              <p className="mt-1 font-serif text-3xl tracking-tight text-fg">{f.fire.ffdi ?? "–"}</p>
+              <p className="mt-1 font-figure text-3xl font-medium tracking-tight text-fg">{f.fire.ffdi ?? "–"}</p>
               <p className="text-sm text-muted">{f.fire.category}</p>
               <Note summary="What this index is">{f.fire.detail}</Note>
             </div>
