@@ -3,6 +3,8 @@
 @theme {
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Fraunces", ui-serif, Georgia, serif;
+  /* Big numbers. Fraunces draws a top-heavy 8 that reads upside down at display sizes. */
+  --font-figure: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --color-bg: #10140f;
   --color-surface: #181e19;
   --color-surface-2: #212922;
