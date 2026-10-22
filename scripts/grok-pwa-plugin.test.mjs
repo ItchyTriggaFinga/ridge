@@ -19,21 +19,46 @@ import {
 } from "./grok-pwa-shared.mjs";
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
+// These tests describe the head injector with no app settings. Run them from an
+// empty folder so this app's own src/lib/og/site.json does not leak in, and with
+// the grok.com extensions script switched on explicitly where a test expects it.
+process.chdir(mkdtempSync(join(tmpdir(), "ridge-pwa-test-")));
+
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+function withExtensions(value, fn) {
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  if (value === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+  else process.env.VITE_GROK_EXTENSIONS = value;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
+    else process.env.VITE_GROK_EXTENSIONS = previous;
+  }
+}
 
 test("injects before </head>", () => {
   const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
   assert.match(out, /rel="manifest"/);
   assert.match(out, /apple-touch-icon/);
-  assert.match(out, /grok-app-builder\/extensions\.js/);
   assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
 });
 
-test("injects the extensions script without a project id", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "",
+test("leaves the grok.com extensions script out unless it is switched on", () => {
+  withExtensions(undefined, () => {
+    const out = injectGrokPwaHead("<html><head></head></html>", { appName: "Demo" });
+    assert.doesNotMatch(out, /grok\.com/);
   });
+});
+
+test("injects the extensions script without a project id", () => {
+  const out = withExtensions("1", () =>
+    injectGrokPwaHead("<html><head></head></html>", {
+      appName: "Demo",
+      projectId: "",
+    }),
+  );
   assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js" defer/);
   assert.doesNotMatch(out, /grok-project-id/);
   assert.doesNotMatch(out, /data-project-id/);
@@ -41,10 +66,12 @@ test("injects the extensions script without a project id", () => {
 });
 
 test("injects project id on the script and meta when provided", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "proj-123",
-  });
+  const out = withExtensions("1", () =>
+    injectGrokPwaHead("<html><head></head></html>", {
+      appName: "Demo",
+      projectId: "proj-123",
+    }),
+  );
   assert.match(out, /name="grok-project-id" content="proj-123"/);
   assert.match(out, /data-project-id="proj-123"/);
   assert.match(out, /property="grok:app_id" content="proj-123"/);
@@ -417,8 +444,8 @@ test("keeps the extensions script on commercial when the deployer enables it", (
 
 test("does not duplicate the extensions script", () => {
   const ctx = { appName: "Demo", projectId: "proj-123" };
-  const once = injectGrokPwaHead("<html><head></head></html>", ctx);
-  const twice = injectGrokPwaHead(once, ctx);
+  const once = withExtensions("1", () => injectGrokPwaHead("<html><head></head></html>", ctx));
+  const twice = withExtensions("1", () => injectGrokPwaHead(once, ctx));
   assert.equal(once, twice);
   assert.equal(twice.split("extensions.js").length - 1, 1);
 });

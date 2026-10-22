@@ -309,6 +309,23 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </p>
       ) : null}
 
+      {!f.warningsChecked ? (
+        <div className="mt-4 border border-accent px-4 py-3" role="status">
+          <p className="text-sm text-accent">Bureau warnings not checked</p>
+          <p className="mt-1 text-sm text-fg">
+            The Bureau did not answer this time, so a warning could be out without showing here.
+          </p>
+          <a
+            className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
+            href="https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Check the Bureau's warnings
+          </a>
+        </div>
+      ) : null}
+
       {f.warnings.length ? (
         <div className="mt-4 border border-accent px-4 py-3" role="status">
           <p className="text-sm text-accent">Bureau warning</p>
@@ -446,8 +463,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
           </div>
           <p className="mt-2 text-xs text-muted">
             {f.hourlyFrom === "ensemble"
-              ? "Chance of at least 1 mm. Under 15% is a dot."
-              : "Ensembles missed. Percent is how many models reach 1 mm."}
+              ? "Chance of 0.2 mm or more in that hour. Under 15% is a dot."
+              : "Ensembles missed. Percent is how many models reach 0.2 mm in that hour."}
           </p>
         </Section>
 
@@ -457,6 +474,11 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               <DayRow key={day.date} day={day} />
             ))}
           </div>
+          {f.bureauPlace ? null : (
+            <p className="mt-3 text-xs text-muted">
+              The Bureau's town forecast did not load this time, so there is no Bureau line under each day.
+            </p>
+          )}
         </Section>
 
         <Section kicker="Model desk">
@@ -591,7 +613,17 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                 </p>
               )}
           </Section>
-        ) : null}
+        ) : (
+          <Section kicker="Scorecard">
+            <p className="text-sm text-muted">
+              {f.scoreStatus === "no-database"
+                ? "Off. The scorecard keeps past forecasts in a database, and none is connected yet."
+                : f.scoreStatus === "not-scored"
+                  ? "Only the preset places are scored. Pick one above to see how the median has done."
+                  : "The scorecard could not be read this time."}
+            </p>
+          </Section>
+        )}
 
         <Section kicker="Fire and air">
           <div className="grid grid-cols-2 gap-6">
