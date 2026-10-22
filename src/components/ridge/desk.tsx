@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useServerFn } from "@tanstack/react-start"
 import { RefreshCw, Search } from "lucide-react"
 import { getForecast, searchPlaces } from "@/lib/weather/api"
@@ -91,7 +91,27 @@ function ModelBars({ models, medianTemp }: { models: ModelNow[]; medianTemp: num
   )
 }
 
-function DayRow({ day }: { day: DayPoint }) {
+/** One shared scale for the ten-day bars, so a hot day stands out at a glance. */
+type Scale = { lo: number; hi: number }
+
+function RangeBar({ min, max, scale }: { min: number | null; max: number | null; scale: Scale }) {
+  const span = Math.max(1, scale.hi - scale.lo)
+  const has = min != null && max != null && Number.isFinite(min) && Number.isFinite(max)
+  const left = has ? ((min - scale.lo) / span) * 100 : 0
+  const width = has ? Math.max(4, ((max - min) / span) * 100) : 0
+  return (
+    <div className="relative h-1.5 flex-1 rounded-full bg-surface-2" aria-hidden="true">
+      {has ? (
+        <span
+          className="absolute top-0 h-1.5 rounded-full bg-linear-to-r from-rain to-accent"
+          style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function DayRow({ day, scale }: { day: DayPoint; scale: Scale }) {
   return (
     <details className="border-b border-line">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3">
@@ -106,10 +126,14 @@ function DayRow({ day }: { day: DayPoint }) {
             {mm(day.rain)} · {pct(day.pop)}
           </p>
         </div>
-        <p className="w-16 shrink-0 text-right text-sm text-fg">
-          {round(day.tMax)}°
-          <span className="text-muted"> {round(day.tMin)}°</span>
-        </p>
+        <div
+          className="flex w-36 shrink-0 items-center gap-2 text-sm"
+          aria-label={`Low ${round(day.tMin)}°, high ${round(day.tMax)}°`}
+        >
+          <span className="w-7 text-right text-muted">{round(day.tMin)}°</span>
+          <RangeBar min={day.tMin} max={day.tMax} scale={scale} />
+          <span className="w-7 text-fg">{round(day.tMax)}°</span>
+        </div>
       </summary>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 pb-3 pl-14 text-sm text-muted">
         <p>Wind {round(day.wind)} km/h</p>
@@ -169,6 +193,9 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
   const [query, setQuery] = useState("")
   const [hits, setHits] = useState<SearchHit[]>([])
   const [searching, setSearching] = useState(false)
+  const loadedAt = useRef(Date.now())
+  const latest = useRef({ current, pending })
+  latest.current = { current, pending }
 
   async function load(next: Place) {
     setPending(true)
@@ -181,6 +208,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       }
       setForecast(result.forecast)
       setCurrent(next)
+      loadedAt.current = Date.now()
       setHits([])
       setQuery("")
     } catch (err) {
@@ -189,6 +217,30 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       setPending(false)
     }
   }
+
+  // A phone keeps the page open for hours. Fetch again when it comes back into
+  // view, or every so often while it is on screen, once the forecast is stale.
+  useEffect(() => {
+    const STALE_MS = 10 * 60 * 1000
+    function refreshIfStale() {
+      if (document.visibilityState !== "visible") return
+      if (latest.current.pending) return
+      if (Date.now() - loadedAt.current < STALE_MS) return
+      void load(latest.current.current)
+    }
+    document.addEventListener("visibilitychange", refreshIfStale)
+    window.addEventListener("pageshow", refreshIfStale)
+    window.addEventListener("focus", refreshIfStale)
+    const timer = window.setInterval(refreshIfStale, 60 * 1000)
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfStale)
+      window.removeEventListener("pageshow", refreshIfStale)
+      window.removeEventListener("focus", refreshIfStale)
+      window.clearInterval(timer)
+    }
+    // load is recreated each render; the refs carry the latest place and state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function onSearch(event: FormEvent) {
     event.preventDefault()
@@ -211,6 +263,12 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
   const lo = temps.length ? Math.round(Math.min(...temps)) : null
   const hi = temps.length ? Math.round(Math.max(...temps)) : null
   const today = f.days[0]
+  const lows = f.days.map((d) => d.tMin).filter((v): v is number => v != null && Number.isFinite(v))
+  const highs = f.days.map((d) => d.tMax).filter((v): v is number => v != null && Number.isFinite(v))
+  const scale: Scale = {
+    lo: lows.length ? Math.floor(Math.min(...lows)) : 0,
+    hi: highs.length ? Math.ceil(Math.max(...highs)) : 1,
+  }
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-4 pt-0 pb-20">
@@ -363,47 +421,43 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               <span className="text-4xl text-accent">°</span>
             </p>
             <div className="pb-1 text-right">
-              <p className="text-sm text-fg">{f.hero === "centre" ? "Centre median" : f.cluster}</p>
-              <p className="text-sm text-muted">
-                {f.hero === "centre"
-                  ? `All models ${f.now.temp == null ? "–" : Math.round(f.now.temp)}°`
-                  : `${temps.length} models`}
-                {lo != null && hi != null ? ` · ${lo}–${hi}°` : ""}
-              </p>
+              {today ? (
+                <p className="text-sm text-fg">
+                  High {round(today.tMax)}° · Low {round(today.tMin)}°
+                </p>
+              ) : null}
+              <p className="text-sm text-muted">Feels like {round(f.now.apparent)}°</p>
             </div>
           </div>
-          <div className="mt-6 grid grid-cols-4 gap-3 border-t border-line pt-4">
-            <Fact
-              label={f.centreCount > 1 ? `Centre · ${f.centreCount}` : "Centre"}
-              value={f.centreTemp == null ? "–" : `${Math.round(f.centreTemp)}°`}
-            />
-            <Fact label="Physics" value={f.now.physics == null ? "–" : `${Math.round(f.now.physics)}°`} />
-            <Fact label="AI" value={f.now.ai == null ? "–" : `${Math.round(f.now.ai)}°`} />
-            <Fact label="Models" value={`${f.liveModels} of ${f.askedModels}`} />
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            <Fact label="Feels" value={`${round(f.now.apparent)}°`} />
-            <Fact label="Wind" value={`${f.now.dirText ?? "–"} ${round(f.now.wind)}`} />
-            <Fact label="Gust" value={round(f.now.gust)} />
+          {f.hero === "centre" ? (
+            <p className="mt-2 text-xs text-muted">
+              Centre median. All models {f.now.temp == null ? "–" : Math.round(f.now.temp)}°.
+            </p>
+          ) : null}
+          {today ? (
+            <p className="mt-4 text-sm text-fg">
+              Today {today.summary.toLowerCase()}
+              <span className="text-rain">
+                {" "}
+                · {pct(today.pop)} chance of rain · {mm(today.rain)}
+              </span>
+            </p>
+          ) : null}
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4">
+            <Fact label="Wind" value={`${f.now.dirText ?? "–"} ${round(f.now.wind)} km/h`} />
+            <Fact label="Gusts" value={`${round(f.now.gust)} km/h`} />
             <Fact label="Humidity" value={`${round(f.now.rh)}%`} />
-            <Fact label="Pressure" value={f.now.pressure == null ? "–" : `${Math.round(f.now.pressure)}`} />
             <Fact
               label="UV"
               value={
                 f.now.uv == null
                   ? "–"
-                  : `${Math.round(f.now.uv)}${f.now.uvPeak == null ? "" : ` · ${Math.round(f.now.uvPeak)} peak`}`
+                  : `${Math.round(f.now.uv)}${f.now.uvPeak == null ? "" : ` · peak ${Math.round(f.now.uvPeak)}`}`
               }
             />
+            <Fact label="Pressure" value={f.now.pressure == null ? "–" : `${Math.round(f.now.pressure)} hPa`} />
+            <Fact label="Dew point" value={`${round(f.now.dew)}°`} />
           </div>
-          {f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6 ? (
-            <p className="mt-3 text-xs text-muted">Mean {f.now.mean.toFixed(1)}°, pulled by the tail</p>
-          ) : null}
-          {today ? (
-            <p className="mt-4 text-sm text-fg">
-              Today {today.summary.toLowerCase()} · {mm(today.rain)} · {pct(today.pop)} chance · max {round(today.tMax)}°
-            </p>
-          ) : null}
         </section>
 
         <Section kicker="Coast to plain">
@@ -416,7 +470,6 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                 </p>
                 <p className="truncate text-xs text-fg">{card.name}</p>
                 <p className="mt-2 text-xs text-muted">Max {round(card.tMax)}°</p>
-                <p className="text-xs text-muted">CAPE {card.cape == null ? "–" : Math.round(card.cape)}</p>
                 <p className="text-xs text-rain">{mm(card.rain)}</p>
               </article>
             ))}
@@ -457,13 +510,21 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                   <WeatherGlyph code={hour.code} time={hour.time} />
                 </div>
                 <p className="mt-2 text-sm text-fg">{round(hour.temp)}°</p>
-                <p className="text-xs text-rain">{hour.pop != null && hour.pop >= 0.15 ? pct(hour.pop) : "·"}</p>
+                <div className="mx-auto mt-2 flex h-6 w-5 items-end border-b border-line" aria-hidden="true">
+                  {hour.pop != null && hour.pop > 0 ? (
+                    <span
+                      className="w-full rounded-t-sm bg-rain"
+                      style={{ height: `${Math.max(2, Math.round(hour.pop * 24))}px`, opacity: hour.pop >= 0.15 ? 1 : 0.45 }}
+                    />
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-rain">{hour.pop != null && hour.pop >= 0.15 ? pct(hour.pop) : "·"}</p>
               </article>
             ))}
           </div>
           <p className="mt-2 text-xs text-muted">
             {f.hourlyFrom === "ensemble"
-              ? "Chance of 0.2 mm or more in that hour. Under 15% is a dot."
+              ? "Bar and percent: chance of 0.2 mm or more in that hour. Under 15% is a dot."
               : "Ensembles missed. Percent is how many models reach 0.2 mm in that hour."}
           </p>
         </Section>
@@ -471,7 +532,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         <Section kicker="Ten days">
           <div>
             {f.days.map((day) => (
-              <DayRow key={day.date} day={day} />
+              <DayRow key={day.date} day={day} scale={scale} />
             ))}
           </div>
           {f.bureauPlace ? null : (
@@ -482,6 +543,24 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </Section>
 
         <Section kicker="Model desk">
+          <div className="mb-4">
+            <p className="text-sm text-fg">
+              {f.cluster} · {temps.length} models
+              {lo != null && hi != null ? ` · ${lo}–${hi}° this hour` : ""}
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-3">
+              <Fact
+                label={f.centreCount > 1 ? `Centre · ${f.centreCount}` : "Centre"}
+                value={f.centreTemp == null ? "–" : `${Math.round(f.centreTemp)}°`}
+              />
+              <Fact label="Physics" value={f.now.physics == null ? "–" : `${Math.round(f.now.physics)}°`} />
+              <Fact label="AI" value={f.now.ai == null ? "–" : `${Math.round(f.now.ai)}°`} />
+              <Fact label="Models" value={`${f.liveModels} of ${f.askedModels}`} />
+            </div>
+            {f.now.mean != null && f.now.temp != null && Math.abs(f.now.mean - f.now.temp) >= 0.6 ? (
+              <p className="mt-3 text-xs text-muted">Mean {f.now.mean.toFixed(1)}°, pulled by the tail</p>
+            ) : null}
+          </div>
           <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
             <span className="inline-flex items-center gap-2">
               <span className="h-0.5 w-4 bg-accent" /> Median
@@ -538,6 +617,14 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             <Fact label="Gust" value={f.storm.gust == null ? "–" : String(Math.round(f.storm.gust))} />
             <Fact label="Shear" value={f.storm.shear == null ? "–" : String(Math.round(f.storm.shear))} />
           </div>
+          {f.anchors.some((card) => card.cape != null) ? (
+            <p className="mt-3 text-sm text-muted">
+              Today's afternoon CAPE:{" "}
+              {f.anchors
+                .map((card) => `${card.name} ${card.cape == null ? "–" : Math.round(card.cape)}`)
+                .join(" · ")}
+            </p>
+          ) : null}
           <p className="mt-3 text-xs text-muted">
             {f.storm.seaBreeze ? "Onshore afternoon." : "Not a sea breeze."} Shear is surface to 500 hPa
             {f.storm.shearModels ? `, ${f.storm.shearModels} models` : ""}. Not a storm forecast by itself.
