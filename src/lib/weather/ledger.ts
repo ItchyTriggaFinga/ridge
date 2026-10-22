@@ -1,8 +1,13 @@
-import { getSql } from "@/lib/db"
+import { databaseConfigured, dbMisconfigured, getSql } from "@/lib/db"
 import { sydneyLocalToUtc } from "./interpret"
 import type { ForecastResult, HourScore } from "./types"
 
 const LEAD_MS = 3 * 60 * 60 * 1000
+
+/** True when a database is connected, so the cache and the scorecard can work. */
+export function databaseReady(): boolean {
+  return databaseConfigured && !dbMisconfigured
+}
 
 export type ScoreHit = {
   hourKey: string
@@ -69,6 +74,8 @@ export async function storeForecast(key: string, value: ForecastResult): Promise
       values (${key}, ${payload}, now())
       on conflict (cache_key) do update set payload = excluded.payload, stored_at = now()
     `
+    // Searched places leave rows behind. Anything not refreshed for two days goes.
+    await sql`delete from ridge_cache where stored_at < now() - interval '2 days'`
   } catch {
     // A cache miss next time is fine. The forecast itself already succeeded.
   }
