@@ -13,10 +13,44 @@ const databaseUrl =
 /**
  * Active backend: real **Neon** when `DATABASE_URL` is set (deployed / configured
  * sandbox), otherwise a local embedded **PGLite** (Postgres compiled to WASM) so
- * the app has a working database even with nothing configured — the live preview
- * included. Swap in Neon later by just setting `DATABASE_URL`; no code changes.
+ * local development works with nothing configured. Production needs `DATABASE_URL`.
  */
 export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
+
+/** True when a real database is configured. The scorecard and shared cache need it. */
+export const databaseConfigured: boolean = Boolean(databaseUrl);
+
+/**
+ * In production a missing DATABASE_URL is a configuration error, never a reason
+ * to fall back to the embedded PGLite database: the deployed bundle does not ship
+ * PGLite's data file, so that fallback crashed on every cold start.
+ */
+export const dbMisconfigured: boolean =
+  !databaseUrl && typeof process !== "undefined" && process.env.NODE_ENV === "production";
+
+/** Thrown by getSql() when no database is configured. */
+export class DatabaseUnavailableError extends Error {
+  constructor(message = "No database is configured.") {
+    super(message);
+    this.name = "DatabaseUnavailableError";
+  }
+}
+
+if (dbMisconfigured && typeof window === "undefined") {
+  console.warn(
+    "[db] DATABASE_URL is not set. The forecast still works, but the shared cache and the accuracy scorecard are off until a database is connected.",
+  );
+}
+
+/**
+ * Neon's connection strings say `sslmode=require`. node-postgres treats that as
+ * `verify-full` today and warns that the meaning will change. Say `verify-full`
+ * outright so the connection keeps checking the certificate after that change.
+ */
+function withExplicitSsl(url: string): string {
+  if (/[?&]uselibpqcompat=/i.test(url)) return url;
+  return url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/i, "$1verify-full");
+}
 
 /**
  * Minimal shared SQL surface, satisfied by both Neon and PGLite. Both the
@@ -93,7 +127,8 @@ function createNeonSql(): Promise<Sql> {
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
-    const pool = new Pool({ connectionString: databaseUrl });
+    const max = Number(process.env.DB_POOL_MAX) || 3;
+    const pool = new Pool({ connectionString: withExplicitSsl(databaseUrl as string), max });
     return toSql(async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
@@ -105,12 +140,19 @@ function createNeonSql(): Promise<Sql> {
   return globalRef.__pgSqlPromise__;
 }
 
+/**
+ * Embedded PGLite exists for local development only. In production builds
+ * `import.meta.env.DEV` is false, so the import is dropped from the bundle.
+ */
+const loadPglite = import.meta.env.DEV ? () => import("@electric-sql/pglite") : null;
+
 async function createPgliteSql(): Promise<Sql> {
+  if (!loadPglite) throw new DatabaseUnavailableError("DATABASE_URL is not set.");
   // Embedded Postgres, imported on demand so it never loads on the Neon path.
   // One in-memory instance per process, shared across HMR module instances, so
   // data survives source edits (it resets on dev-server restart).
   globalRef.__pgliteInstance__ ??= (async () => {
-    const { PGlite } = await import("@electric-sql/pglite");
+    const { PGlite } = await loadPglite!();
     const pg = new PGlite({
       parsers: {
         [OID_INT8]: Number,
@@ -176,6 +218,7 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
+  if (dbMisconfigured) throw new DatabaseUnavailableError("DATABASE_URL is not set.");
   return dbSource === "neon" ? createNeonSql() : createPgliteSql();
 }
 
@@ -195,21 +238,6 @@ export function getSql(): Promise<Sql> {
 }
 
 /**
- * The shared PGLite instance (preview only), with `migrations/*.sql` applied.
- * Lets Better Auth persist to the SAME embedded DB as app data in preview (via a
- * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Neon).
- */
-export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite> {
-  if (dbSource !== "pglite") {
-    throw new Error("getPglite() is only available on the PGLite fallback (no DATABASE_URL)");
-  }
-  await getSql();
-  const pg = await globalRef.__pgliteInstance__;
-  if (!pg) throw new Error("PGLite instance failed to initialize");
-  return pg;
-}
-
-/**
  * Finish DB bootstrap before the server handles traffic.
  *
  * - **PGLite** (preview / no `DATABASE_URL`): open the in-memory DB and apply
@@ -220,7 +248,7 @@ export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite
  * module kick it off immediately (see bottom of file).
  */
 export function ensureDbReady(): Promise<void> {
-  if (dbSource !== "pglite") return Promise.resolve();
+  if (dbSource !== "pglite" || dbMisconfigured) return Promise.resolve();
   return getSql().then(() => undefined);
 }
 
@@ -229,7 +257,7 @@ export function ensureDbReady(): Promise<void> {
 const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
-if (typeof window === "undefined" && dbSource === "pglite") {
+if (typeof window === "undefined" && dbSource === "pglite" && !dbMisconfigured) {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);
