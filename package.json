@@ -13,7 +13,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/weather/interpret.test.ts src/lib/weather/bom-parse.test.ts src/lib/weather/ridge-obs.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test scripts/access-gate.test.ts src/lib/weather/interpret.test.ts src/lib/weather/bom-parse.test.ts src/lib/weather/ridge-obs.test.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

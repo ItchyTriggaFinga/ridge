@@ -18,9 +18,17 @@ async function fetchText(url: string): Promise<string> {
     signal: AbortSignal.timeout(15000),
     headers: { Accept: "application/xml,text/xml,application/json", "User-Agent": "Ridge/1.0 (Berowra Heights forecast)" },
   })
-  if (!res.ok) throw new Error(`bureau ${res.status}`)
+  if (!res.ok) throw new Error(`bureau ${res.status} for ${new URL(url).pathname}`)
   return res.text()
 }
+
+function logBureau(what: string, error: unknown): void {
+  // Logged so a failed Bureau fetch shows up in the Vercel logs instead of vanishing.
+  console.warn(`[bureau] ${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+}
+
+/** `checked: false` means the warnings could not be fetched, not that there are none. */
+export type WarningCheck = { checked: boolean; warnings: WarningNote[] }
 
 async function productXml(product: string): Promise<string | null> {
   const hit = xmlCache.get(product)
@@ -30,7 +38,8 @@ async function productXml(product: string): Promise<string | null> {
     if (!xml.includes("<forecast")) return null
     xmlCache.set(product, { at: Date.now(), xml })
     return xml
-  } catch {
+  } catch (error) {
+    logBureau(`précis ${product}`, error)
     return null
   }
 }
@@ -45,7 +54,7 @@ export async function loadBureau(place: Place): Promise<BureauPack> {
   return { place: town.name, distanceKm: town.distanceKm, periods }
 }
 
-export async function loadWarnings(place: Place): Promise<WarningNote[]> {
+export async function loadWarnings(place: Place): Promise<WarningCheck> {
   try {
     const hash = geohash(place.latitude, place.longitude, 7)
     const body = (await fetchText(`https://api.weather.bom.gov.au/v1/locations/${hash}/warnings`).then((text) =>
@@ -61,8 +70,9 @@ export async function loadWarnings(place: Place): Promise<WarningNote[]> {
         expiry_time?: string
       }>
     }
+    if (!Array.isArray(body?.data)) throw new Error("warnings reply had no data list")
     const now = Date.now()
-    return (body.data ?? [])
+    const warnings = body.data
       .filter((row) => row.phase !== "cancelled" && row.id && row.short_title)
       .filter((row) => {
         const expiry = Date.parse(row.expiry_time ?? "")
@@ -75,7 +85,9 @@ export async function loadWarnings(place: Place): Promise<WarningNote[]> {
         state: String(row.state ?? ""),
         major: row.warning_group_type === "major",
       }))
-  } catch {
-    return []
+    return { checked: true, warnings }
+  } catch (error) {
+    logBureau("warnings", error)
+    return { checked: false, warnings: [] }
   }
 }

@@ -191,6 +191,8 @@ export type Forecast = {
   centreCount: number
   hero: "models" | "centre"
   warnings: WarningNote[]
+  /** False when the Bureau warnings check failed. No warnings and "could not check" must never look the same. */
+  warningsChecked: boolean
   bureauPlace: string | null
   bureauDistanceKm: number | null
   runs: ModelRun[]
@@ -222,6 +224,8 @@ export type Forecast = {
   observations: StationObs[]
   obsNote: string | null
   scorecard: Scorecard | null
+  /** Why there is no scorecard, when there isn't one. */
+  scoreStatus: "ok" | "no-database" | "unavailable" | "not-scored"
   storm: {
     day: string
     cape: number | null
