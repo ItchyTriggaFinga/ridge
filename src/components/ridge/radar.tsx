@@ -86,7 +86,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
   })
 
   return (
-    <div>
+    <div className="mx-auto max-w-lg">
       <div className="flex gap-5">
         {radar.ranges.map((item, itemIndex) => (
           <button

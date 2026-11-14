@@ -6,10 +6,10 @@ import { hourLabel } from "@/lib/weather/interpret"
 export function FanChart({ points }: { points: FanPoint[] }) {
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
-  if (!ready) return <div className="h-56 rounded-xl bg-surface" />
+  if (!ready) return <div className="h-56 rounded-xl bg-surface sm:h-64 lg:h-56" />
   const ticks = points.filter((_, i) => i % 6 === 0).map((p) => p.time)
   return (
-    <div className="h-56">
+    <div className="h-56 sm:h-64 lg:h-56">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={points} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
           <XAxis
