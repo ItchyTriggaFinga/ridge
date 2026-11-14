@@ -27,6 +27,9 @@
   html {
     background: var(--color-bg);
     color: var(--color-fg);
+    /* 100% is the browser default, so phones and small windows are unchanged. On big
+       displays everything (text, spacing, page width) grows gently, capped at 125%. */
+    font-size: clamp(100%, 75% + 0.4vw, 125%);
   }
 
   body {
