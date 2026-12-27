@@ -19,7 +19,7 @@ function Home() {
         <p className="mt-3 text-sm leading-relaxed text-muted">{result.error}</p>
         <button
           type="button"
-          className="mt-6 h-11 rounded-full bg-accent px-4 text-sm text-accent-ink"
+          className="mt-6 h-11 border border-line px-4 text-sm text-fg"
           onClick={() => window.location.reload()}
         >
           Try again
