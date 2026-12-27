@@ -1,13 +1,14 @@
-const SITE = { lat: -33.701, lon: 151.21 }
+const SYDNEY = { lat: -33.701, lon: 151.21 }
 const KM_PER_DEG = 111.11
 
 export function radarPin(
   lat: number,
   lon: number,
   km: number,
+  site: { lat: number; lon: number } = SYDNEY,
 ): { left: number; top: number } | null {
-  const north = (lat - SITE.lat) * KM_PER_DEG
-  const east = (lon - SITE.lon) * KM_PER_DEG * Math.cos((SITE.lat * Math.PI) / 180)
+  const north = (lat - site.lat) * KM_PER_DEG
+  const east = (lon - site.lon) * KM_PER_DEG * Math.cos((site.lat * Math.PI) / 180)
   const scale = km / 256
   const x = 256 + east / scale
   const y = 256 - north / scale
@@ -15,9 +16,13 @@ export function radarPin(
   return { left: (x / 512) * 100, top: (y / 512) * 100 }
 }
 
-export function radarDistanceKm(lat: number, lon: number): number {
-  const north = (lat - SITE.lat) * KM_PER_DEG
-  const east = (lon - SITE.lon) * KM_PER_DEG * Math.cos((SITE.lat * Math.PI) / 180)
+export function radarDistanceKm(
+  lat: number,
+  lon: number,
+  site: { lat: number; lon: number } = SYDNEY,
+): number {
+  const north = (lat - site.lat) * KM_PER_DEG
+  const east = (lon - site.lon) * KM_PER_DEG * Math.cos((site.lat * Math.PI) / 180)
   return Math.hypot(north, east)
 }
 

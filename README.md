@@ -29,11 +29,11 @@ Functions run in Sydney (`syd1`, set in `vercel.json` and `vite.config.ts`).
 | `DB_POOL_MAX` | Optional | Connections per function instance. Default 3. |
 | `VITE_GROK_EXTENSIONS` | Leave unset | The grok.com script loads only when this is `1`. |
 
-`/outlook` stays public on purpose: the berowra-weather station page reads it from the browser. It carries only the six-day model median.
+`/outlook` stays public on purpose: the berowra-weather station page reads it from the browser. It carries only the six-day model median. A cron calls it every hour so the Berowra scorecard keeps filling when the desk is closed. Closed hours are kept for 90 days. Hourly cron needs a Vercel plan that allows it; on a plan that only allows a daily job, change the schedule in `vercel.json`.
 
 ## Data sources
 
 - Open-Meteo: forecast models, ensembles, ERA5 rain, air quality, geocoding.
-- Bureau of Meteorology: town précis, warnings and the Terrey Hills radar. The Bureau allows its content for personal use only, which is why the desk is private.
+- Bureau of Meteorology: town précis, warnings and the nearest radar dish (Terrey Hills on the ridge, another site when a search is outside its picture). The Bureau allows its content for personal use only, which is why the desk is private.
 - aviationweather.gov: METARs for Sydney Airport and Richmond.
 - Mudie: a private station on the ridge, read through a Cloudflare worker.

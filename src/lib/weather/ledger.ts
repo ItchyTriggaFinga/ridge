@@ -3,6 +3,8 @@ import { sydneyLocalToUtc } from "./interpret"
 import type { ForecastResult, HourScore } from "./types"
 
 const LEAD_MS = 3 * 60 * 60 * 1000
+const KEEP_DAYS = 90
+const KEEP_HOURS = KEEP_DAYS * 24
 
 /** True when a database is connected, so the cache and the scorecard can work. */
 export function databaseReady(): boolean {
@@ -113,7 +115,7 @@ export async function scoreHours(input: {
     }
     const cutoff = input.nowHour.slice(0, 10)
     const old = new Date(`${cutoff}T12:00:00Z`)
-    old.setUTCDate(old.getUTCDate() - 14)
+    old.setUTCDate(old.getUTCDate() - KEEP_DAYS)
     const oldKey = old.toISOString().slice(0, 13) + ":00"
     await sql`delete from ridge_score where place_key = ${input.placeKey} and hour_key < ${oldKey}`
     const rows = await sql<{
@@ -127,7 +129,7 @@ export async function scoreHours(input: {
       from ridge_score
       where place_key = ${input.placeKey} and obs_c is not null and hour_key <= ${input.nowHour}
       order by hour_key desc
-      limit 336
+      limit ${KEEP_HOURS}
     `
     const scored = rows
       .map((row) => ({

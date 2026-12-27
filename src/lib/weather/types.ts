@@ -123,6 +123,11 @@ export type RadarRange = {
 
 export type RadarView = {
   site: string
+  siteLat: number
+  siteLon: number
+  distanceKm: number | null
+  /** Sydney town names only belong on the Sydney dish. */
+  towns: boolean
   clutter: boolean
   coverage: "inside" | "outside"
   ranges: RadarRange[]

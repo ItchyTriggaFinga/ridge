@@ -765,7 +765,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                 <li>Rain chance is one vote per ensemble, for at least 1 mm. The bar is the wettest 1-in-10, not a pooled band.</li>
                 <li>Bureau precis is the nearest published town. It is never mixed into the median.</li>
                 <li>Shear is surface to 500 hPa, from the models that publish that level. Not a 0–99 storm score.</li>
-                <li>On the ridge the score uses Mudie, a private station, and only forecasts issued at least 3 hours ahead.</li>
+                <li>On the ridge the score uses Mudie, a private station, and only forecasts issued at least 3 hours ahead. Closed hours are kept for 90 days.</li>
                 <li>The fire index is the median of each model’s own McArthur number. Dryness is a 14-day rain proxy, not AFDRS.</li>
                 <li>Not a Bureau warning service. If a warning is out, the warning wins.</li>
               </ul>

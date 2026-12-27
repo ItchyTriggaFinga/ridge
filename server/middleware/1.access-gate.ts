@@ -84,9 +84,9 @@ function loginPage(next: string, wrong: boolean): string {
   <p class="kicker">RIDGE</p>
   <h1>Private forecast desk</h1>
   ${wrong ? '<p class="wrong" role="alert">That code did not match.</p>' : ""}
-  <form method="post" action="${LOGIN_PATH}?next=${encodeURIComponent(next)}">
+  <form method="post" action="${LOGIN_PATH}?next=${encodeURIComponent(next)}" novalidate>
     <label for="code">Access code</label>
-    <input id="code" name="code" type="password" autocomplete="current-password" required autofocus>
+    <input id="code" name="code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" required autofocus>
     <button type="submit">Open Ridge</button>
   </form>
 </main>

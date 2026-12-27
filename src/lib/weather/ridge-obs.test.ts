@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { BEROWRA } from "./places.ts"
-import { parseClientraw } from "./ridge-obs.ts"
+import { hourKeyForReading, parseClientraw } from "./ridge-obs.ts"
 
 test("Mudie clientraw becomes a ridge station card and the current hour", () => {
   const parts = Array.from({ length: 40 }, () => "0")
@@ -24,6 +24,12 @@ test("Mudie clientraw becomes a ridge station card and the current hour", () => 
   assert.deepEqual(hours, [21.8])
 })
 
+test("a reading an hour behind is scored on that hour", () => {
+  const now = new Date("2026-06-15T02:10:00Z")
+  assert.equal(hourKeyForReading(12, now), "2026-06-15T12:00")
+  assert.equal(hourKeyForReading(11, now), "2026-06-15T11:00")
+  assert.equal(hourKeyForReading(5, now), "2026-06-15T12:00")
+})
 test("a far place does not claim the ridge station", () => {
   const parts = Array.from({ length: 40 }, () => "0")
   parts[0] = "12345"
