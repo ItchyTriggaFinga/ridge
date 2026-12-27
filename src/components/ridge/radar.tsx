@@ -96,7 +96,7 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
           <button
             key={item.code}
             type="button"
-            className={`h-11 border-b-2 text-sm ${
+            className={`-mb-px h-11 border-b text-sm ${
               itemIndex === which ? "border-accent text-fg" : "border-transparent text-muted"
             }`}
             onClick={() => setWhich(itemIndex)}

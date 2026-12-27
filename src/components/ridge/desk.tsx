@@ -30,9 +30,9 @@ const BLEED = "-mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
 
 function Section({ kicker, children }: { kicker: string; children: ReactNode }) {
   return (
-    <section className="mt-12">
-      <h2 className="text-sm text-fg">{kicker}</h2>
-      <div className="mt-3 border-t border-line pt-4">{children}</div>
+    <section className="mt-14">
+      <h2 className="text-[11px] tracking-[0.14em] text-muted uppercase">{kicker}</h2>
+      <div className="mt-2 border-t border-line pt-4">{children}</div>
     </section>
   )
 }
@@ -49,8 +49,8 @@ function Note({ summary, children }: { summary: string; children: ReactNode }) {
 function Fact({ label, value, tone = "fg" }: { label: string; value: string; tone?: "fg" | "rain" }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={tone === "rain" ? "mt-1 truncate text-sm text-rain" : "mt-1 truncate text-sm text-fg"}>{value}</p>
+      <p className="text-[11px] tracking-wide text-muted">{label}</p>
+      <p className={tone === "rain" ? "mt-1 truncate font-figure text-lg font-medium tracking-tight text-rain" : "mt-1 truncate font-figure text-lg font-medium tracking-tight text-fg"}>{value}</p>
     </div>
   )
 }
@@ -74,18 +74,12 @@ function ModelBars({ models, medianTemp }: { models: ModelNow[]; medianTemp: num
             </span>
             <span className="text-muted">{model.temp == null ? "–" : `${Math.round(model.temp)}°`}</span>
           </div>
-          <div className="relative mt-1 h-2 rounded-full bg-surface-2">
+          <div className="relative mt-2 h-0.5 bg-surface-2">
             {model.temp != null ? (
-              <span
-                className="absolute top-0 h-2 rounded-full bg-muted"
-                style={{ width: `${Math.max(6, at(model.temp))}%` }}
-              />
+              <span className="absolute inset-y-0 bg-fg/70" style={{ width: `${Math.max(8, at(model.temp))}%` }} />
             ) : null}
             {medianTemp != null ? (
-              <span
-                className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-accent"
-                style={{ left: `${at(medianTemp)}%` }}
-              />
+              <span className="absolute -top-1 h-2.5 w-px bg-accent" style={{ left: `${at(medianTemp)}%` }} />
             ) : null}
           </div>
         </li>
@@ -103,10 +97,10 @@ function RangeBar({ min, max, scale }: { min: number | null; max: number | null;
   const left = has ? ((min - scale.lo) / span) * 100 : 0
   const width = has ? Math.max(4, ((max - min) / span) * 100) : 0
   return (
-    <div className="relative h-1.5 flex-1 rounded-full bg-surface-2" aria-hidden="true">
+    <div className="relative h-0.5 flex-1 bg-surface-2" aria-hidden="true">
       {has ? (
         <span
-          className="absolute top-0 h-1.5 rounded-full bg-linear-to-r from-rain to-accent"
+          className="absolute inset-y-0 bg-accent"
           style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
         />
       ) : null}
@@ -275,26 +269,32 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-4 pt-0 pb-20 sm:max-w-2xl sm:px-6 lg:max-w-6xl lg:px-8">
-      <div className="h-px bg-accent" />
+      <div className="h-px bg-line" />
       <header
-        className={`sticky top-0 z-10 border-b border-line bg-bg/95 py-3 backdrop-blur [@media(max-height:32rem)]:static ${BLEED}`}
+        className={`sticky top-0 z-10 border-b border-line bg-bg/95 py-4 backdrop-blur [@media(max-height:32rem)]:static ${BLEED}`}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs text-muted">Ridge</p>
-            <h1 className="truncate font-serif text-3xl tracking-tight text-fg sm:text-4xl">{f.placeName}</h1>
-            <p className="mt-1 text-xs text-muted">
-              {f.elevation} m · {f.admin} · {f.liveModels} of {f.askedModels} models · {f.updatedLabel}
+            <p className="text-[11px] tracking-[0.22em] text-accent">RIDGE</p>
+            <h1 className="mt-1 truncate font-serif text-3xl tracking-tight text-fg sm:text-4xl">{f.placeName}</h1>
+            <p className="mt-1.5 text-xs text-muted">
+              {f.elevation} m
+              <span className="px-1.5 text-muted/40">/</span>
+              {f.admin}
+              <span className="px-1.5 text-muted/40">/</span>
+              {f.liveModels} of {f.askedModels}
+              <span className="px-1.5 text-muted/40">/</span>
+              {f.updatedLabel}
             </p>
             {f.runs.length ? (
-              <p className="text-xs text-muted" title={f.runs.map((run) => run.label).join(" · ")}>
+              <p className="mt-0.5 text-xs text-muted" title={f.runs.map((run) => run.label).join(" · ")}>
                 {f.runs.map((run) => `${run.name} ${run.ageHours}h`).join(" · ")}
               </p>
             ) : null}
           </div>
           <button
             type="button"
-            className="flex size-11 shrink-0 items-center justify-center text-muted"
+            className="flex size-11 shrink-0 items-center justify-center border border-line text-muted"
             onClick={() => load(current)}
             disabled={pending}
             aria-label="Refresh forecast"
@@ -304,25 +304,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
         </div>
       </header>
 
-      <div className="xl:flex xl:flex-row-reverse xl:items-end xl:justify-between xl:gap-6">
-        <form className="mt-4 flex items-center gap-2 border-b border-line lg:max-w-md xl:w-52 xl:shrink-0" onSubmit={onSearch}>
-          <Search className="size-4 shrink-0 text-muted" />
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Search an Australian place</span>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Another town, or 2082"
-              className="h-11 w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
-            />
-          </label>
-          <button type="submit" className="sr-only" disabled={searching}>
-            Search
-          </button>
-          {searching ? <span className="text-xs text-muted">Searching</span> : null}
-        </form>
-
-        <div className={`scroller flex gap-5 overflow-x-auto xl:mx-0 xl:min-w-0 xl:flex-1 xl:px-0 ${BLEED}`}>
+      <div className="mt-4">
+        <div className={`scroller flex gap-6 overflow-x-auto border-b border-line ${BLEED}`}>
           {PRESETS.map((preset) => {
             const on = preset.name === current.name
             return (
@@ -332,8 +315,8 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
                 onClick={() => load(preset)}
                 className={
                   on
-                    ? "h-11 shrink-0 border-b-2 border-accent text-sm text-fg"
-                    : "h-11 shrink-0 border-b-2 border-transparent text-sm text-muted"
+                    ? "-mb-px h-11 shrink-0 border-b border-accent text-sm text-fg"
+                    : "-mb-px h-11 shrink-0 border-b border-transparent text-sm text-muted"
                 }
               >
                 {preset.name}
@@ -341,10 +324,26 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             )
           })}
         </div>
+        <form className="mt-3 flex max-w-md items-center gap-2 border-b border-line" onSubmit={onSearch}>
+          <Search className="size-4 shrink-0 text-muted" />
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">Search an Australian place</span>
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Another town, or 2082"
+              className="h-11 w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted/80"
+            />
+          </label>
+          <button type="submit" className="sr-only" disabled={searching}>
+            Search
+          </button>
+          {searching ? <span className="text-xs text-muted">Searching</span> : null}
+        </form>
       </div>
 
       {hits.length ? (
-        <ul className="mt-2 border-b border-line lg:max-w-md xl:ml-auto xl:w-80">
+        <ul className="mt-2 max-w-md border-b border-line">
           {hits.map((hit) => (
             <li key={`${hit.name}-${hit.latitude}`}>
               <button
@@ -375,7 +374,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       ) : null}
 
       {!f.warningsChecked ? (
-        <div className="mt-4 border border-accent px-4 py-3" role="status">
+        <div className="mt-4 border-l-2 border-accent px-4 py-3" role="status">
           <p className="text-sm text-accent">Bureau warnings not checked</p>
           <p className="mt-1 text-sm text-fg">
             The Bureau did not answer this time, so a warning could be out without showing here.
@@ -392,7 +391,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       ) : null}
 
       {f.warnings.length ? (
-        <div className="mt-4 border border-accent px-4 py-3" role="status">
+        <div className="mt-4 border-l-2 border-accent px-4 py-3" role="status">
           <p className="text-sm text-accent">Bureau warning</p>
           <ul className="mt-2 space-y-2">
             {f.warnings.map((warning) => (
@@ -420,21 +419,24 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
       ) : null}
 
       <div className={pending ? "opacity-60" : undefined} aria-busy={pending}>
-        <section className="mt-8 lg:grid lg:grid-cols-2 lg:items-end lg:gap-x-12">
+        <section className="mt-10 lg:grid lg:grid-cols-2 lg:items-end lg:gap-x-16">
           <div>
-            <p className="text-sm text-muted">{f.condition}</p>
-            <div className="mt-1 flex items-end justify-between gap-4">
-              <p className="font-figure text-7xl font-medium leading-none tracking-tight text-fg sm:text-8xl">
+            <p className="text-sm tracking-wide text-muted">{f.condition}</p>
+            <div className="mt-2 flex items-end justify-between gap-6">
+              <p className="font-figure text-8xl font-medium leading-none tracking-tight text-fg">
                 {heroTemp == null ? "–" : Math.round(heroTemp)}
-                <span className="text-4xl text-accent sm:text-5xl">°</span>
+                <span className="align-top text-3xl font-normal text-accent">°</span>
               </p>
-              <div className="pb-1 text-right">
+              <div className="pb-2 text-right text-sm leading-6">
                 {today ? (
-                  <p className="text-sm text-fg">
-                    High {round(today.tMax)}° · Low {round(today.tMin)}°
+                  <p className="text-fg">
+                    <span className="text-muted">High </span>
+                    {round(today.tMax)}°
+                    <span className="text-muted"> · Low </span>
+                    {round(today.tMin)}°
                   </p>
                 ) : null}
-                <p className="text-sm text-muted">Feels like {round(f.now.apparent)}°</p>
+                <p className="text-muted">Feels {round(f.now.apparent)}°</p>
               </div>
             </div>
             {f.hero === "centre" ? (
@@ -452,7 +454,7 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
               </p>
             ) : null}
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4 lg:mt-0 lg:gap-y-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+          <div className="mt-6 grid grid-cols-3 gap-x-4 gap-y-5 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:border-l lg:pt-1 lg:pl-10">
             <Fact label="Wind" value={`${f.now.dirText ?? "–"} ${round(f.now.wind)} km/h`} />
             <Fact label="Gusts" value={`${round(f.now.gust)} km/h`} />
             <Fact label="Humidity" value={`${round(f.now.rh)}%`} />
@@ -513,23 +515,25 @@ export function Desk({ initial, place }: { initial: Forecast; place: Place }) {
             </Section>
 
             <Section kicker="Next 36 hours">
-              <div className="scroller -mx-4 flex overflow-x-auto border-y border-line sm:-mx-6 lg:mx-0">
+              <div className="scroller -mx-4 flex gap-1 overflow-x-auto border-y border-line py-1 sm:-mx-6 lg:mx-0">
                 {f.hourly.map((hour) => (
-                  <article key={hour.time} className="min-w-16 shrink-0 border-r border-line px-2 py-3 text-center last:border-r-0">
-                    <p className="text-xs whitespace-nowrap text-muted">{hour.label}</p>
+                  <article key={hour.time} className="w-14 shrink-0 px-1 py-3 text-center">
+                    <p className="text-[11px] whitespace-nowrap text-muted">{hour.label}</p>
                     <div className="mt-2 flex justify-center text-fg">
                       <WeatherGlyph code={hour.code} time={hour.time} />
                     </div>
-                    <p className="mt-2 text-sm text-fg">{round(hour.temp)}°</p>
-                    <div className="mx-auto mt-2 flex h-6 w-5 items-end border-b border-line" aria-hidden="true">
+                    <p className="mt-2 font-figure text-sm text-fg">{round(hour.temp)}°</p>
+                    <div className="mx-auto mt-2 flex h-6 w-3 items-end" aria-hidden="true">
                       {hour.pop != null && hour.pop > 0 ? (
                         <span
-                          className="w-full rounded-t-sm bg-rain"
-                          style={{ height: `${Math.max(2, Math.round(hour.pop * 24))}px`, opacity: hour.pop >= 0.15 ? 1 : 0.45 }}
+                          className="w-full bg-rain"
+                          style={{ height: `${Math.max(2, Math.round(hour.pop * 24))}px`, opacity: hour.pop >= 0.15 ? 1 : 0.4 }}
                         />
-                      ) : null}
+                      ) : (
+                        <span className="h-px w-full bg-line" />
+                      )}
                     </div>
-                    <p className="mt-1 text-xs text-rain">{hour.pop != null && hour.pop >= 0.15 ? pct(hour.pop) : "·"}</p>
+                    <p className="mt-1 text-[11px] text-rain">{hour.pop != null && hour.pop >= 0.15 ? pct(hour.pop) : ""}</p>
                   </article>
                 ))}
               </div>

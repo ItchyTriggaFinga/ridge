@@ -36,6 +36,12 @@
     min-height: 100dvh;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: #3d3424;
+    color: #f4efe4;
   }
 
   :focus-visible {
@@ -64,4 +70,5 @@
 .scroller {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
 }
