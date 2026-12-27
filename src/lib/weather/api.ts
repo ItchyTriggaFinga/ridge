@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { ENSEMBLE_LABEL, ENSEMBLE_PARAM, MODELS, MODEL_PARAM } from "./models"
 import { loadBureau, loadWarnings } from "./bom"
 import { loadStations } from "./observations"
-import { loadRadar } from "./radar"
+import { loadRadar, emptyRadar } from "./radar"
 import { loadRidgeStation } from "./ridge-obs"
 import { latestCycles } from "./runs"
 import { BEROWRA, near, onTheRidge, PRESETS, RICHMOND, SYDNEY, trioFor, type Place } from "./places"
@@ -906,11 +906,12 @@ function buildScorecard(
     }
   })
   const ridge = onTheRidge(place)
+  const kept = " Closed hours are kept for 90 days."
   const note = !station
     ? "No station temperature this run. The ledger still keeps the first median issued at least 3 hours ahead."
     : station.id === "MUDIE"
-      ? `Mudie is a private station, ${station.distanceKm} km from this point, not a Bureau AWS. Only forecasts issued at least 3 hours before the hour are scored. Error is that median minus the station. Centre error uses the same hours.`
-      : `${station.name} (${station.id}) is ${station.distanceKm} km away.${ridge ? " That station is not the ridge." : ""} Only forecasts issued at least 3 hours ahead are scored. Error is the median minus the station.`
+      ? `Mudie is a private station, ${station.distanceKm} km from this point, not a Bureau AWS. Only forecasts issued at least 3 hours before the hour are scored. Error is that median minus the station. Centre error uses the same hours.${kept}`
+      : `${station.name} (${station.id}) is ${station.distanceKm} km away.${ridge ? " That station is not the ridge." : ""} Only forecasts issued at least 3 hours ahead are scored. Error is the median minus the station.${kept}`
   return {
     station: station?.name ?? "No station",
     stationId: station?.id ?? "",
@@ -996,13 +997,8 @@ async function loadFresh(place: Place, key: string): Promise<ForecastResult> {
       fetchJson(ensUrl.toString()).catch(() => null),
       fortnightRain(place),
       fetchJson(airUrl.toString()).catch(() => null),
-      loadRadar(place.latitude, place.longitude).catch(() => ({
-        site: "Sydney (Terrey Hills)",
-        clutter: false,
-        coverage: "inside" as const,
-        ranges: [],
-      })),
-      latestCycles(place).catch(() => []),
+      loadRadar(place.latitude, place.longitude).catch(() => emptyRadar()),
+      latestCycles().catch(() => []),
       loadStations(place),
       loadRidgeStation(place).catch(() => null),
       loadBureau(place).catch(() => null),

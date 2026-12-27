@@ -30,6 +30,21 @@ test("with no access code the desk is open, but not indexed", () =>
     assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow")
   }))
 
+test("the code field asks for the digits pad but still accepts a phrase", () =>
+  withCode("correct horse", async () => {
+    const page = (await accessGate(event("/__access"), next)) as Response
+    const html = await page.text()
+    assert.match(html, /inputmode="numeric"/)
+    assert.match(html, /pattern="\[0-9\]\*"/)
+    assert.match(html, /novalidate/)
+
+    const phrase = (await accessGate(
+      event("/__access", { method: "POST", body: "code=correct+horse" }),
+      next,
+    )) as Response
+    assert.equal(phrase.status, 303)
+  }))
+
 test("a page without the cookie goes to the code page and comes back", () =>
   withCode("correct horse", async () => {
     const res = (await accessGate(event("/?place=x"), next)) as Response

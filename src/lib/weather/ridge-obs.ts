@@ -26,6 +26,23 @@ function km(aLat: number, aLon: number, bLat: number, bLon: number): number {
   return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+/**
+ * Score the hour the station is reporting, not whatever hour the server happens
+ * to be in. A reading an hour or two late still lands on its own hour. Anything
+ * older than that is left on the server hour rather than inventing a day.
+ */
+export function hourKeyForReading(stationHour: number | null, now = new Date()): string {
+  const server = sydneyStamp(now)
+  if (stationHour == null || stationHour < 0 || stationHour > 23) return server.hourKey
+  const serverHour = Number(server.hourKey.slice(11, 13))
+  let delta = stationHour - serverHour
+  if (delta > 12) delta -= 24
+  if (delta < -12) delta += 24
+  if (delta === 0 || Math.abs(delta) > 2) return server.hourKey
+  const shifted = new Date(now.getTime() + delta * 3_600_000)
+  return sydneyStamp(shifted).hourKey
+}
+
 async function pull(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, {
@@ -67,7 +84,7 @@ export function parseClientraw(text: string, place: Place): RidgeObs | null {
   const gust = gustKt == null ? null : Math.round(gustKt * 1.852)
   const dirName = dirText(dir)
   const windText = wind == null ? null : wind < 2 ? "Calm" : `${dirName ?? ""} ${wind} km/h${gust != null ? `, gust ${gust}` : ""}`.trim()
-  const hourKey = sydneyStamp().hourKey
+  const hourKey = hourKeyForReading(num(parts[29]))
   return {
     card: {
       role: "Ridge station",

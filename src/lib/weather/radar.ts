@@ -1,14 +1,9 @@
 import type { RadarRange, RadarView } from "./types"
-import { radarDistanceKm, radarPin } from "./radar-coast"
+import { radarPin } from "./radar-coast"
+import { chooseRadar, nearestRadar } from "./radar-sites"
 
-const SITE = { name: "Sydney (Terrey Hills)" }
 const LOOP_HOST = "https://reg.bom.gov.au"
 const ASSET_HOST = "https://www.bom.gov.au"
-
-const PRODUCTS = [
-  { km: 64, code: "IDR714" },
-  { km: 128, code: "IDR713" },
-] as const
 
 function frameLabel(path: string): string {
   const match = path.match(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})\.png$/)
@@ -34,9 +29,10 @@ async function fetchText(url: string): Promise<string> {
 }
 
 async function loadRange(
-  product: (typeof PRODUCTS)[number],
+  product: { km: number; code: string },
   lat: number,
   lon: number,
+  site: { lat: number; lon: number },
 ): Promise<RadarRange | null> {
   const html = await fetchText(`${LOOP_HOST}/products/${product.code}.loop.shtml`)
   const frames = [...html.matchAll(/theImageNames\[\d+\]\s*=\s*"(\/radar\/IDR\d+\.T\.\d{12}\.png)"/g)].map(
@@ -46,7 +42,7 @@ async function loadRange(
     }),
   )
   if (!frames.length) return null
-  const pin = radarPin(lat, lon, product.km)
+  const pin = radarPin(lat, lon, product.km, site)
   return {
     km: product.km,
     code: product.code,
@@ -59,17 +55,46 @@ async function loadRange(
   }
 }
 
-export async function loadRadar(lat: number, lon: number): Promise<RadarView> {
-  if (radarDistanceKm(lat, lon) > 128) {
-    return { site: SITE.name, clutter: false, coverage: "outside", ranges: [] }
-  }
-  const loaded = await Promise.all(PRODUCTS.map((product) => loadRange(product, lat, lon).catch(() => null)))
-  const ranges = loaded.filter((range): range is RadarRange => range != null)
-  const inside = ranges.some((range) => range.pinLeft != null)
+export function emptyRadar(): RadarView {
+  const nearest = nearestRadar(-33.7, 151.21)
   return {
-    site: SITE.name,
-    clutter: radarDistanceKm(lat, lon) < 18,
-    coverage: inside || ranges.length === 0 ? "inside" : "outside",
-    ranges: inside ? ranges : [],
+    site: nearest.site.name,
+    siteLat: nearest.site.lat,
+    siteLon: nearest.site.lon,
+    distanceKm: null,
+    towns: false,
+    clutter: false,
+    coverage: "inside",
+    ranges: [],
+  }
+}
+
+export async function loadRadar(lat: number, lon: number): Promise<RadarView> {
+  const nearest = nearestRadar(lat, lon)
+  const choice = chooseRadar(lat, lon)
+  const base = {
+    site: nearest.site.name,
+    siteLat: nearest.site.lat,
+    siteLon: nearest.site.lon,
+    distanceKm: Math.round(nearest.distanceKm),
+    towns: nearest.site.name.startsWith("Sydney"),
+  }
+  if (!choice) {
+    return { ...base, clutter: false, coverage: "outside", ranges: [] }
+  }
+  const loaded = await Promise.all(
+    choice.products.map((product) => loadRange(product, lat, lon, choice.site).catch(() => null)),
+  )
+  const ranges = loaded.filter((range): range is RadarRange => range != null && range.pinLeft != null)
+  return {
+    ...base,
+    site: choice.site.name,
+    siteLat: choice.site.lat,
+    siteLon: choice.site.lon,
+    distanceKm: Math.round(choice.distanceKm),
+    towns: choice.site.name.startsWith("Sydney"),
+    clutter: choice.distanceKm < 18,
+    coverage: "inside",
+    ranges,
   }
 }

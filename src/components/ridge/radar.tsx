@@ -36,11 +36,12 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
   }, [playing, range])
 
   if (radar.coverage === "outside") {
+    const away = radar.distanceKm == null ? "" : `, ${radar.distanceKm} km away`
     return (
       <div>
         <p className="border border-line px-4 py-6 text-sm text-muted">
-          This place is outside the Sydney (Terrey Hills) 128 km ring. The Sydney loop would not be this place's weather,
-          so it is not shown.
+          Nearest Bureau radar is {radar.site}
+          {away}, which is outside its picture. The loop would not be this place's weather, so it is not shown.
         </p>
         <a
           className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
@@ -58,15 +59,15 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
     return (
       <div>
         <p className="border border-line px-4 py-6 text-sm text-muted">
-          The Sydney radar loop is out of reach right now.
+          The {radar.site} radar loop is out of reach right now.
         </p>
         <a
           className="mt-2 inline-flex min-h-11 items-center text-sm text-accent"
-          href="https://reg.bom.gov.au/products/IDR714.loop.shtml"
+          href="https://www.bom.gov.au/australia/radar/"
           target="_blank"
           rel="noreferrer"
         >
-          Bureau 64 km loop
+          Bureau radar directory
         </a>
       </div>
     )
@@ -74,16 +75,19 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
 
   const frame = range.frames[index] ?? range.frames[range.frames.length - 1]
   const coast = RADAR_COAST[range.code]
-  const places = RADAR_PLACES.flatMap((place) => {
-    const pin = radarPin(place.lat, place.lon, range.km)
-    if (!pin) return []
-    if (place.name === placeName) return []
-    if (range.pinLeft != null && range.pinTop != null) {
-      const near = Math.hypot(pin.left - range.pinLeft, pin.top - range.pinTop)
-      if (near < 7) return []
-    }
-    return [{ ...place, ...pin }]
-  })
+  const site = { lat: radar.siteLat, lon: radar.siteLon }
+  const places = radar.towns
+    ? RADAR_PLACES.flatMap((place) => {
+        const pin = radarPin(place.lat, place.lon, range.km, site)
+        if (!pin) return []
+        if (place.name === placeName) return []
+        if (range.pinLeft != null && range.pinTop != null) {
+          const near = Math.hypot(pin.left - range.pinLeft, pin.top - range.pinTop)
+          if (near < 7) return []
+        }
+        return [{ ...place, ...pin }]
+      })
+    : []
 
   return (
     <div className="mx-auto max-w-lg">
@@ -118,13 +122,15 @@ export function RadarPanel({ radar, placeName }: { radar: RadarView; placeName: 
               strokeLinecap="round"
             />
           </svg>
-        ) : null}
+        ) : (
+          <img src={range.map} alt="" className="absolute inset-0 h-full w-full" />
+        )}
         <img src={range.rings} alt="" className="absolute inset-0 h-full w-full" />
         {range.frames.map((item, itemIndex) => (
           <img
             key={item.src}
             src={item.src}
-            alt={itemIndex === index ? `Sydney radar, ${item.label}` : ""}
+            alt={itemIndex === index ? `${radar.site} radar, ${item.label}` : ""}
             aria-hidden={itemIndex === index ? undefined : true}
             className={`absolute inset-0 h-full w-full ${itemIndex === index ? "" : "invisible"}`}
           />
