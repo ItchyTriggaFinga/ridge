@@ -29,7 +29,7 @@ Functions run in Sydney (`syd1`, set in `vercel.json` and `vite.config.ts`).
 | `DB_POOL_MAX` | Optional | Connections per function instance. Default 3. |
 | `VITE_GROK_EXTENSIONS` | Leave unset | The grok.com script loads only when this is `1`. |
 
-`/outlook` stays public on purpose: the berowra-weather station page reads it from the browser. It carries only the six-day model median. A cron calls it every hour so the Berowra scorecard keeps filling when the desk is closed. Closed hours are kept for 90 days. Hourly cron needs a Vercel plan that allows it; on a plan that only allows a daily job, change the schedule in `vercel.json`.
+`/outlook` stays public on purpose: the berowra-weather station page reads it from the browser. It carries only the six-day model median. The scorecard records an hour whenever `/outlook` or the desk rebuilds the forecast, which happens at most every eight minutes while anyone is reading. A cron also calls `/outlook` once a day, at 15:00 UTC (about 1 or 2 am Sydney time), so a day nobody visits is still scored. Vercel's Hobby plan only allows daily crons, so the schedule in `vercel.json` runs once a day. Closed hours are kept for 90 days.
 
 ## Data sources
 
